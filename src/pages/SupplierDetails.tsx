@@ -13,6 +13,7 @@ import {
   SortDesc,
   Users,
   FileText,
+  ExternalLink,
 } from "lucide-react";
 import {
   collection,
@@ -784,6 +785,7 @@ export function SupplierDetails() {
                         title="فتح الطلب لتعديل العنصر"
                       >
                         {element.orderTitle}
+                        <ExternalLink size={13} aria-hidden="true" />
                       </button>
                     </div>
                   </td>
