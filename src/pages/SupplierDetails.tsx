@@ -14,6 +14,7 @@ import {
   Users,
   FileText,
   ExternalLink,
+  AlertTriangle,
 } from "lucide-react";
 import {
   collection,
@@ -58,6 +59,8 @@ interface SupplierElement {
   supplierName: string;
   orderId: string;
   orderTitle: string;
+  /** False when the order document is gone — the item outlived it. */
+  orderExists: boolean;
   customerId: string;
   customerName: string;
   elementName: string;
@@ -211,6 +214,7 @@ export function SupplierDetails() {
           supplierName: itemData.supplierName,
           orderId: orderId,
           orderTitle: orderData?.title || "طلب بدون عنوان",
+          orderExists: Boolean(orderData),
           customerId: customerId || "",
           customerName: customerData?.name || "عميل غير معروف",
           elementName: itemData.name,
@@ -777,16 +781,29 @@ export function SupplierDetails() {
                   <td>
                     <div className="supplier-details-order-info">
                       {/* The rows here are order items; they are edited on
-                          the order's own page, so the title links there. */}
-                      <button
-                        type="button"
-                        className="supplier-details-order-title supplier-details-order-link"
-                        onClick={() => navigate(`/orders/${element.orderId}`)}
-                        title="فتح الطلب لتعديل العنصر"
-                      >
-                        {element.orderTitle}
-                        <ExternalLink size={13} aria-hidden="true" />
-                      </button>
+                          the order's own page, so the title links there.
+                          An item can outlive its order, and a link to a
+                          deleted order only leads to "لم يتم العثور على
+                          الطلب" — so say so instead of offering one. */}
+                      {element.orderExists ? (
+                        <button
+                          type="button"
+                          className="supplier-details-order-title supplier-details-order-link"
+                          onClick={() => navigate(`/orders/${element.orderId}`)}
+                          title="فتح الطلب لتعديل العنصر"
+                        >
+                          {element.orderTitle}
+                          <ExternalLink size={13} aria-hidden="true" />
+                        </button>
+                      ) : (
+                        <span
+                          className="supplier-details-order-title supplier-details-order-gone"
+                          title="تم حذف الطلب الذي ينتمي إليه هذا العنصر"
+                        >
+                          <AlertTriangle size={13} aria-hidden="true" />
+                          الطلب محذوف
+                        </span>
+                      )}
                     </div>
                   </td>
                   <td>

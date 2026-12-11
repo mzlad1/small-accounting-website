@@ -818,3 +818,18 @@
   color: var(--accent-deep, #8f3e1b);
   text-decoration-thickness: 2px;
 }
+
+/* An item whose order was deleted. It is still real data and still counts
+   in the totals above, so it is shown — but marked, and without a link
+   that would only lead to "الطلب غير موجود". */
+.supplier-details-order-gone {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--danger, #b23b2e) !important;
+  font-style: italic;
+}
+
+.supplier-details-order-gone svg {
+  flex-shrink: 0;
+}

@@ -24,6 +24,7 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
+  writeBatch,
   doc,
   query,
   where,
@@ -70,6 +71,8 @@ interface Order {
 
 export function Orders() {
   const [submitting, runGuarded] = useSubmitGuard();
+  // A delete now spans several batches, so the button must not fire twice.
+  const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
   const navigate = useNavigate();
   const [orders, setOrders] = useState<Order[]>([]);
   const [filteredOrders, setFilteredOrders] = useState<Order[]>([]);
@@ -390,12 +393,43 @@ export function Orders() {
   };
 
   const handleDeleteOrder = async (orderId: string) => {
-    if (window.confirm("هل أنت متأكد من حذف هذا الطلب؟")) {
-      try {
-        await deleteDoc(doc(db, "orders", orderId));
-      } catch (error) {
-        console.error("Error deleting order:", error);
+    if (deletingOrderId) return;
+    try {
+      // An order's items live in their own collection. Deleting only the
+      // order left them behind: invisible everywhere except supplier
+      // pages, where they showed as rows of a "طلب بدون عنوان" that could
+      // not be opened. They go with the order.
+      const itemsSnap = await getDocs(
+        query(collection(db, "orderItems"), where("orderId", "==", orderId))
+      );
+
+      const itemCount = itemsSnap.size;
+      const confirmed = window.confirm(
+        itemCount > 0
+          ? `هل أنت متأكد من حذف هذا الطلب؟\n\nسيتم حذف ${itemCount} صنف من أصنافه أيضاً، ولا يمكن التراجع عن ذلك.`
+          : "هل أنت متأكد من حذف هذا الطلب؟"
+      );
+      if (!confirmed) return;
+
+      setDeletingOrderId(orderId);
+
+      const refs = [
+        ...itemsSnap.docs.map((d) => d.ref),
+        doc(db, "orders", orderId),
+      ];
+
+      // Firestore batches cap at 500 operations — commit in chunks
+      for (let i = 0; i < refs.length; i += 450) {
+        const batch = writeBatch(db);
+        refs.slice(i, i + 450).forEach((ref) => batch.delete(ref));
+        await batch.commit();
       }
+      // The live subscription picks up the change automatically.
+    } catch (error) {
+      console.error("Error deleting order:", error);
+      alert("حدث خطأ أثناء حذف الطلب");
+    } finally {
+      setDeletingOrderId(null);
     }
   };
 
@@ -1157,6 +1191,7 @@ export function Orders() {
                     className="action-btn delete"
                     title="حذف الطلب"
                     onClick={() => handleDeleteOrder(order.id)}
+                    disabled={deletingOrderId === order.id}
                   >
                     <Trash2 />
                   </button>
