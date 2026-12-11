@@ -864,6 +864,18 @@
   gap: 1rem;
 }
 
+/* Amount + currency + due date on one line; the currency select is the
+   narrow one, it holds a short word rather than a typed value. */
+.ca-form-row-triple {
+  grid-template-columns: 1fr 0.85fr 1fr;
+}
+
+/* A row whose second field is conditional (the currency select, shown only
+   for a cheque) goes full width when that field is away. */
+.ca-form-row-single {
+  grid-template-columns: 1fr;
+}
+
 .ca-form-group label {
   display: block;
   margin-bottom: 0.375rem;
@@ -1154,7 +1166,8 @@
     justify-content: center;
   }
 
-  .ca-form-row {
+  .ca-form-row,
+  .ca-form-row-triple {
     grid-template-columns: 1fr;
   }
 }
@@ -1433,4 +1446,14 @@
     padding: 0.25rem 0.5rem;
     font-size: 0.75rem;
   }
+}
+
+/* Payments made in another currency are listed but never folded into the
+   shekel balance; this line keeps them visible next to it. */
+.ca-balance-foreign {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--text-secondary, #6f6459);
 }

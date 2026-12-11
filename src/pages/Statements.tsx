@@ -33,8 +33,15 @@ import {
 import { db } from "../config/firebase";
 import { fetchCacheFirst } from "../utils/cacheFirst";
 import { subscribeAll } from "../utils/live";
-import { formatItemDate } from "../utils/itemDate";
+import { formatItemDate, getItemDateIso } from "../utils/itemDate";
 import { matchesSearch } from "../utils/search";
+import {
+  Currency,
+  formatMoney,
+  formatTotalsByCurrency,
+  isShekel,
+  normalizeCurrency,
+} from "../utils/currency";
 import { Pagination } from "../components/Pagination";
 import {
   FiltersBar,
@@ -81,6 +88,7 @@ interface Payment {
   date: string;
   type: "cash" | "check";
   amount: number;
+  currency?: Currency;
   notes?: string;
   checkId?: string;
   checkNumber?: string;
@@ -97,6 +105,7 @@ interface CustomerCheck {
   checkNumber: string;
   bank: string;
   amount: number;
+  currency?: Currency;
   dueDate: string;
   status: string;
   notes?: string;
@@ -111,6 +120,9 @@ interface CustomerStatement {
   totalPayments: number;
   totalChecks: number;
   currentBalance: number;
+  /** Payments and pending cheques in a currency other than the shekel.
+      They are deliberately outside currentBalance — see the totals above. */
+  foreignRows: Array<{ amount: number; currency?: Currency }>;
   lastActivity: string;
 }
 
@@ -233,6 +245,18 @@ export function Statements() {
       }
       orderItemsData[item.orderId].push(item);
     });
+    // Oldest first, so the expanded table and the printed statement both
+    // read as a timeline. Items with no usable date sink to the bottom.
+    Object.values(orderItemsData).forEach((items) => {
+      items.sort((a, b) => {
+        const aDate = getItemDateIso(a);
+        const bDate = getItemDateIso(b);
+        if (!aDate && !bDate) return 0;
+        if (!aDate) return 1;
+        if (!bDate) return -1;
+        return aDate.localeCompare(bDate);
+      });
+    });
     setOrderItems(orderItemsData);
 
     // Fetch payments
@@ -246,6 +270,7 @@ export function Statements() {
         date: data.date,
         type: data.type,
         amount: data.amount,
+        currency: normalizeCurrency(data.currency),
         notes: data.notes,
         checkId: data.checkId,
       });
@@ -263,6 +288,7 @@ export function Statements() {
         checkNumber: data.checkNumber,
         bank: data.bank,
         amount: data.amount,
+        currency: normalizeCurrency(data.currency),
         dueDate: data.dueDate,
         status: data.status,
         notes: data.notes,
@@ -359,13 +385,22 @@ export function Statements() {
         (sum, order) => sum + calculateOrderTotal(order.id),
         0
       );
-      const totalPayments = customerPayments.reduce(
-        (sum, payment) => sum + payment.amount,
-        0
+      // The balance is a shekel figure — orders are priced in shekels —
+      // so only shekel rows move it. Foreign cheques and payments are
+      // carried alongside it instead of being added in at face value.
+      const totalPayments = customerPayments
+        .filter((payment) => isShekel(payment.currency))
+        .reduce((sum, payment) => sum + payment.amount, 0);
+      const pendingChecks = customerChecksList.filter(
+        (check) => check.status === "pending"
       );
-      const totalChecks = customerChecksList
-        .filter((check) => check.status === "pending")
+      const totalChecks = pendingChecks
+        .filter((check) => isShekel(check.currency))
         .reduce((sum, check) => sum + check.amount, 0);
+      const foreignRows = [
+        ...customerPayments.filter((p) => !isShekel(p.currency)),
+        ...pendingChecks.filter((c) => !isShekel(c.currency)),
+      ];
 
       // Calculate current balance
       const currentBalance = totalOrders + totalChecks - totalPayments;
@@ -411,6 +446,7 @@ export function Statements() {
         totalPayments,
         totalChecks,
         currentBalance,
+        foreignRows,
         lastActivity: lastActivity.toISOString(),
       };
     });
@@ -686,6 +722,16 @@ export function Statements() {
                     )}</span>
                     <span class="summary-label">الرصيد الحالي</span>
                   </div>
+                  ${
+                    statement.foreignRows.length > 0
+                      ? `<div class="summary-item">
+                    <span class="summary-value">${formatTotalsByCurrency(
+                      statement.foreignRows
+                    )}</span>
+                    <span class="summary-label">مبالغ بعملات أخرى (خارج الرصيد)</span>
+                  </div>`
+                      : ""
+                  }
                 </div>
                 
                 ${
@@ -732,6 +778,7 @@ export function Statements() {
                               <th>الصنف</th>
                               <th>النوع</th>
                               <th>الكمية</th>
+                              <th>التاريخ</th>
                               <th>سعر الوحدة</th>
                               <th>الإجمالي</th>
                             </tr>
@@ -744,6 +791,7 @@ export function Statements() {
                                 <td>${item.name}</td>
                                 <td>${item.type}</td>
                                 <td>${item.quantity}</td>
+                                <td>${formatItemDate(item)}</td>
                                 <td>${formatCurrency(item.unitPrice)}</td>
                                 <td>${formatCurrency(item.total)}</td>
                               </tr>
@@ -864,12 +912,10 @@ export function Statements() {
     }
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-IL", {
-      style: "currency",
-      currency: "ILS",
-    }).format(amount);
-  };
+  // Statement figures are shekel figures; a row in another currency is
+  // never folded into them, it is listed on its own beside the balance.
+  const formatCurrency = (amount: number, currency?: unknown) =>
+    formatMoney(amount, currency);
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString("en-GB");
@@ -1249,6 +1295,12 @@ export function Statements() {
                       }`}
                     >
                       {formatCurrency(statement.currentBalance)}
+                      {statement.foreignRows.length > 0 && (
+                        <small className="balance-foreign">
+                          + {formatTotalsByCurrency(statement.foreignRows)} خارج
+                          الرصيد
+                        </small>
+                      )}
                     </div>
                   </td>
                   <td>

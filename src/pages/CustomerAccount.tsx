@@ -47,6 +47,15 @@ import {
   SeriesInterval,
 } from "../utils/checkSeries";
 import { matchesSearch } from "../utils/search";
+import {
+  CURRENCY_OPTIONS,
+  Currency,
+  DEFAULT_CURRENCY,
+  formatMoney,
+  formatTotalsByCurrency,
+  isShekel,
+  normalizeCurrency,
+} from "../utils/currency";
 import { Pagination } from "../components/Pagination";
 import {
   FiltersBar,
@@ -87,6 +96,7 @@ interface Payment {
   date: string;
   type: "cash" | "check";
   amount: number;
+  currency?: Currency;
   notes?: string;
   checkNumber?: string;
   checkBank?: string;
@@ -102,6 +112,7 @@ interface CustomerCheck {
   checkNumber: string;
   bank: string;
   amount: number;
+  currency?: Currency;
   dueDate: string;
   status: "pending" | "collected" | "returned";
   notes?: string;
@@ -115,6 +126,9 @@ interface StatementEntry {
   description: string;
   debit: number;
   credit: number;
+  /** The entry's own currency. The running balance is a shekel figure, so
+      an entry in another currency shows its amount but moves nothing. */
+  currency?: Currency;
   runningBalance: number;
 }
 
@@ -175,6 +189,7 @@ export function CustomerAccount() {
     date: new Date().toISOString().split("T")[0],
     type: "cash" as Payment["type"],
     amount: 0,
+    currency: DEFAULT_CURRENCY as Currency,
     notes: "",
     checkNumber: "",
     checkBank: "",
@@ -184,6 +199,7 @@ export function CustomerAccount() {
     checkNumber: "",
     bank: "",
     amount: 0,
+    currency: DEFAULT_CURRENCY as Currency,
     dueDate: new Date().toISOString().split("T")[0],
     status: "pending" as CustomerCheck["status"],
     notes: "",
@@ -909,6 +925,7 @@ export function CustomerAccount() {
         }`,
         debit: 0,
         credit: payment.amount,
+        currency: normalizeCurrency(payment.currency),
         runningBalance: 0, // Will be calculated after sorting
       });
     });
@@ -939,7 +956,9 @@ export function CustomerAccount() {
     entries.forEach((entry) => {
       if (entry.type === "order") {
         runningBalance += entry.debit;
-      } else if (entry.type === "payment") {
+      } else if (entry.type === "payment" && isShekel(entry.currency)) {
+        // Orders are priced in shekels, so only a shekel payment settles
+        // one. A foreign payment still shows its own line and amount.
         runningBalance -= entry.credit;
       }
       // Pending checks don't affect the balance
@@ -980,6 +999,11 @@ export function CustomerAccount() {
     try {
       const newPayment = {
         ...paymentForm,
+        // Cash is always shekel; only a cheque offers the currency select.
+        currency:
+          paymentForm.type === "check"
+            ? paymentForm.currency
+            : DEFAULT_CURRENCY,
         customerId: customerId!,
         customerName: customer?.name || "",
         createdAt: new Date().toISOString(),
@@ -996,6 +1020,7 @@ export function CustomerAccount() {
           checkNumber: paymentForm.checkNumber!,
           bank: paymentForm.checkBank!,
           amount: paymentForm.amount,
+          currency: paymentForm.currency,
           dueDate: paymentForm.date, // Use payment date as due date
           status: "pending" as CustomerCheck["status"],
           notes: paymentForm.notes || `دفعة شيك - ${paymentForm.notes || ""}`,
@@ -1018,6 +1043,7 @@ export function CustomerAccount() {
         date: new Date().toISOString().split("T")[0],
         type: "cash",
         amount: 0,
+        currency: paymentForm.currency,
         notes: "",
         checkNumber: "",
         checkBank: "",
@@ -1065,6 +1091,7 @@ export function CustomerAccount() {
           checkNumber: "",
           bank: "",
           amount: 0,
+          currency: checkForm.currency,
           dueDate: new Date().toISOString().split("T")[0],
           status: "pending",
           notes: "",
@@ -1091,6 +1118,7 @@ export function CustomerAccount() {
         checkNumber: "",
         bank: "",
         amount: 0,
+        currency: checkForm.currency,
         dueDate: new Date().toISOString().split("T")[0],
         status: "pending",
         notes: "",
@@ -1180,12 +1208,9 @@ export function CustomerAccount() {
     }
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-IL", {
-      style: "currency",
-      currency: "ILS",
-    }).format(amount);
-  };
+  // Each row prints in its own currency; the balance figures are shekel.
+  const formatCurrency = (amount: number, currency?: unknown) =>
+    formatMoney(amount, currency);
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString("en-GB");
@@ -1324,7 +1349,10 @@ export function CustomerAccount() {
                   <tr>
                     <td>${formatDate(payment.date)}</td>
                     <td>${payment.type === "cash" ? "نقداً" : "شيك"}</td>
-                    <td>${formatCurrency(payment.amount)}</td>
+                    <td>${formatCurrency(
+                      payment.amount,
+                      payment.currency
+                    )}</td>
                     <td>${payment.notes || "-"}</td>
                     <td>${
                       payment.type === "check"
@@ -1344,11 +1372,8 @@ export function CustomerAccount() {
               </tbody>
             </table>
             <div class="summary">
-              <p><strong>إجمالي المدفوعات:</strong> ${formatCurrency(
-                filteredPaymentsForPrint.reduce(
-                  (sum, payment) => sum + payment.amount,
-                  0
-                )
+              <p><strong>إجمالي المدفوعات:</strong> ${formatTotalsByCurrency(
+                filteredPaymentsForPrint
               )}</p>
               <p><strong>عدد المدفوعات:</strong> ${
                 filteredPaymentsForPrint.length
@@ -1421,7 +1446,9 @@ export function CustomerAccount() {
                         entry.debit > 0 ? formatCurrency(entry.debit) : "-"
                       }</td>
                       <td class="${entry.credit > 0 ? "credit" : ""}">${
-                        entry.credit > 0 ? formatCurrency(entry.credit) : "-"
+                        entry.credit > 0
+                          ? formatCurrency(entry.credit, entry.currency)
+                          : "-"
                       }</td>
                       <td>${formatCurrency(Math.abs(entry.runningBalance))}</td>
                     </tr>
@@ -1467,10 +1494,10 @@ export function CustomerAccount() {
       (sum, order) => sum + calculateOrderTotal(order.id),
       0
     );
-    const totalPayments = payments.reduce(
-      (sum, payment) => sum + payment.amount,
-      0
-    );
+    // Shekel payments only — see the ledger note above.
+    const totalPayments = payments
+      .filter((payment) => isShekel(payment.currency))
+      .reduce((sum, payment) => sum + payment.amount, 0);
 
     return totalOrders - totalPayments;
   };
@@ -1633,7 +1660,7 @@ export function CustomerAccount() {
           <div className="ca-summary-content">
             <h3>إجمالي المدفوعات</h3>
             <p className="ca-summary-value">
-              {formatCurrency(payments.reduce((sum, p) => sum + p.amount, 0))}
+              {formatTotalsByCurrency(payments)}
             </p>
           </div>
         </div>
@@ -1652,6 +1679,15 @@ export function CustomerAccount() {
             >
               {formatCurrency(Math.abs(calculateCurrentBalance()))}
             </p>
+            {payments.some((p) => !isShekel(p.currency)) && (
+              <span className="ca-balance-foreign">
+                بالإضافة إلى{" "}
+                {formatTotalsByCurrency(
+                  payments.filter((p) => !isShekel(p.currency))
+                )}{" "}
+                مدفوعة بعملات أخرى، غير محتسبة في الرصيد
+              </span>
+            )}
             <span className="ca-balance-status">
               {calculateCurrentBalance() > 0
                 ? "مدين لك"
@@ -2018,7 +2054,9 @@ export function CustomerAccount() {
                               {payment.type === "cash" ? "نقداً" : "شيك"}
                             </div>
                           </td>
-                          <td>{formatCurrency(payment.amount)}</td>
+                          <td>
+                            {formatCurrency(payment.amount, payment.currency)}
+                          </td>
                           <td>{payment.notes || "-"}</td>
                           <td>
                             {payment.type === "check" ? (
@@ -2188,7 +2226,9 @@ export function CustomerAccount() {
                         <tr key={check.id} className="ca-data-row">
                           <td>{check.checkNumber}</td>
                           <td>{check.bank}</td>
-                          <td>{formatCurrency(check.amount)}</td>
+                          <td>
+                            {formatCurrency(check.amount, check.currency)}
+                          </td>
                           <td>{formatDate(check.dueDate)}</td>
                           <td>
                             <div
@@ -2423,7 +2463,7 @@ export function CustomerAccount() {
                           </td>
                           <td className={entry.credit > 0 ? "credit" : ""}>
                             {entry.credit > 0
-                              ? formatCurrency(entry.credit)
+                              ? formatCurrency(entry.credit, entry.currency)
                               : "-"}
                           </td>
                           <td
@@ -2591,21 +2631,48 @@ export function CustomerAccount() {
                       </select>
                     </div>
                   </div>
-                  <div className="ca-form-group">
-                    <label>المبلغ *</label>
-                    <input
-                      type="number"
-                      value={paymentForm.amount}
-                      onChange={(e) =>
-                        setPaymentForm({
-                          ...paymentForm,
-                          amount: parseFloat(e.target.value),
-                        })
-                      }
-                      min="0"
-                      step="0.01"
-                      className="ca-form-input"
-                    />
+                  <div
+                    className={`ca-form-row ${
+                      paymentForm.type === "check" ? "" : "ca-form-row-single"
+                    }`}
+                  >
+                    <div className="ca-form-group">
+                      <label>المبلغ *</label>
+                      <input
+                        type="number"
+                        value={paymentForm.amount}
+                        onChange={(e) =>
+                          setPaymentForm({
+                            ...paymentForm,
+                            amount: parseFloat(e.target.value),
+                          })
+                        }
+                        min="0"
+                        step="0.01"
+                        className="ca-form-input"
+                      />
+                    </div>
+                    {paymentForm.type === "check" && (
+                      <div className="ca-form-group">
+                        <label>العملة *</label>
+                        <select
+                          value={paymentForm.currency}
+                          onChange={(e) =>
+                            setPaymentForm({
+                              ...paymentForm,
+                              currency: e.target.value as Currency,
+                            })
+                          }
+                          className="ca-form-select"
+                        >
+                          {CURRENCY_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>
                   {paymentForm.type === "check" && (
                     <div className="ca-form-row">
@@ -2705,7 +2772,7 @@ export function CustomerAccount() {
                       />
                     </div>
                   </div>
-                  <div className="ca-form-row">
+                  <div className="ca-form-row ca-form-row-triple">
                     <div className="ca-form-group">
                       <label>المبلغ *</label>
                       <input
@@ -2721,6 +2788,25 @@ export function CustomerAccount() {
                         step="0.01"
                         className="ca-form-input"
                       />
+                    </div>
+                    <div className="ca-form-group">
+                      <label>العملة *</label>
+                      <select
+                        value={checkForm.currency}
+                        onChange={(e) =>
+                          setCheckForm({
+                            ...checkForm,
+                            currency: e.target.value as Currency,
+                          })
+                        }
+                        className="ca-form-select"
+                      >
+                        {CURRENCY_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div className="ca-form-group">
                       <label>تاريخ الاستحقاق *</label>

@@ -619,6 +619,20 @@
   gap: 1rem;
 }
 
+/* Cheque date + currency + name on one line; the currency select is the
+   narrow one, it holds a short word rather than a typed value. */
+.form-row-triple {
+  grid-template-columns: 1fr 0.85fr 1fr;
+}
+
+/* Several currency totals stack inside one summary card, so the lines
+   after the first are lighter than a single-currency card's big number. */
+.summary-number-multi + .summary-number-multi {
+  font-size: 0.95em;
+  opacity: 0.85;
+  margin-top: 0.15rem;
+}
+
 .form-group label {
   display: block;
   margin: 0;
@@ -841,7 +855,8 @@
     max-width: calc(100vw - 2rem);
   }
 
-  .form-row {
+  .form-row,
+  .form-row-triple {
     grid-template-columns: 1fr;
   }
 }

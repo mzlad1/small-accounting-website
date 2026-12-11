@@ -775,9 +775,16 @@ export function SupplierDetails() {
                   <td>{formatDate(element.orderDate)}</td>
                   <td>
                     <div className="supplier-details-order-info">
-                      <span className="supplier-details-order-title">
+                      {/* The rows here are order items; they are edited on
+                          the order's own page, so the title links there. */}
+                      <button
+                        type="button"
+                        className="supplier-details-order-title supplier-details-order-link"
+                        onClick={() => navigate(`/orders/${element.orderId}`)}
+                        title="فتح الطلب لتعديل العنصر"
+                      >
                         {element.orderTitle}
-                      </span>
+                      </button>
                     </div>
                   </td>
                   <td>

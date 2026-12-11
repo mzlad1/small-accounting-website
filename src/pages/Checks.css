@@ -777,6 +777,20 @@
   gap: 1rem;
 }
 
+/* Amount + currency + due date on one line. The currency select is the
+   narrow one: it holds a short word, not a typed value. */
+.form-row-triple {
+  grid-template-columns: 1fr 0.85fr 1fr;
+}
+
+/* Several currency totals stack inside one summary card, so each line is
+   lighter than the single big number a one-currency card shows. */
+.summary-number-multi + .summary-number-multi {
+  font-size: 0.95em;
+  opacity: 0.85;
+  margin-top: 0.15rem;
+}
+
 .form-group label {
   display: block;
   margin: 0;
@@ -1004,7 +1018,8 @@
     max-width: calc(100vw - 2rem);
   }
 
-  .form-row {
+  .form-row,
+  .form-row-triple {
     grid-template-columns: 1fr;
   }
 

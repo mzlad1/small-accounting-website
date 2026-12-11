@@ -43,6 +43,14 @@ import {
 import { subscribeAll } from "../utils/live";
 import { matchesSearch } from "../utils/search";
 import {
+  CURRENCY_OPTIONS,
+  Currency,
+  DEFAULT_CURRENCY,
+  formatMoney,
+  normalizeCurrency,
+  sumByCurrency,
+} from "../utils/currency";
+import {
   AMBIGUOUS_LINK_MESSAGE,
   findPaymentForCheck,
 } from "../utils/checkLink";
@@ -71,6 +79,7 @@ interface CustomerCheck {
   checkNumber: string;
   bank: string;
   amount: number;
+  currency: Currency;
   dueDate: string;
   status: "pending" | "collected" | "returned" | "overdue" | "غير محدد";
   notes?: string;
@@ -110,6 +119,7 @@ export function Checks() {
     checkNumber: "",
     bank: "",
     amount: 0,
+    currency: DEFAULT_CURRENCY as Currency,
     dueDate: new Date().toISOString().split("T")[0],
     notes: "",
     nameOnCheck: "",
@@ -291,6 +301,7 @@ export function Checks() {
         checkNumber: checkData.checkNumber,
         bank: checkData.bank,
         amount: checkData.amount,
+        currency: normalizeCurrency(checkData.currency),
         dueDate: checkData.dueDate,
         status: checkData.status,
         notes: checkData.notes,
@@ -606,6 +617,7 @@ export function Checks() {
             date: today,
             type: "check" as "cash" | "check",
             amount: entry.amount,
+            currency: checkForm.currency,
             notes: checkForm.notes || `دفعة شيك - ${checkForm.notes || ""}`,
             checkNumber: entry.checkNumber,
             checkBank: checkForm.bank,
@@ -622,6 +634,7 @@ export function Checks() {
           checkNumber: "",
           bank: "",
           amount: 0,
+          currency: checkForm.currency,
           dueDate: new Date().toISOString().split("T")[0],
           notes: "",
           nameOnCheck: "",
@@ -662,6 +675,7 @@ export function Checks() {
         date: new Date().toISOString().split("T")[0], // Use current date for payment
         type: "check" as "cash" | "check",
         amount: checkForm.amount,
+        currency: checkForm.currency,
         notes: checkForm.notes || `دفعة شيك - ${checkForm.notes || ""}`,
         checkNumber: checkForm.checkNumber,
         checkBank: checkForm.bank,
@@ -681,6 +695,7 @@ export function Checks() {
         checkNumber: "",
         bank: "",
         amount: 0,
+        currency: checkForm.currency,
         dueDate: new Date().toISOString().split("T")[0],
         notes: "",
         nameOnCheck: "",
@@ -730,6 +745,7 @@ export function Checks() {
         date: new Date().toISOString().split("T")[0], // Use current date for payment
         type: "check" as "cash" | "check",
         amount: checkForm.amount,
+        currency: checkForm.currency,
         notes: checkForm.notes || `دفعة شيك - ${checkForm.notes || ""}`,
         checkNumber: checkForm.checkNumber,
         checkBank: checkForm.bank,
@@ -758,6 +774,7 @@ export function Checks() {
         checkNumber: "",
         bank: "",
         amount: 0,
+        currency: checkForm.currency,
         dueDate: new Date().toISOString().split("T")[0],
         notes: "",
         nameOnCheck: "",
@@ -816,6 +833,7 @@ export function Checks() {
       checkNumber: check.checkNumber,
       bank: check.bank,
       amount: check.amount,
+      currency: normalizeCurrency(check.currency),
       dueDate: check.dueDate,
       notes: check.notes || "",
       nameOnCheck: check.nameOnCheck || "",
@@ -936,6 +954,7 @@ export function Checks() {
                   <th>البنك</th>
                   <th>الاسم على الشيك</th>
                   <th>المبلغ</th>
+                  <th>العملة</th>
                   <th>تاريخ الاستحقاق</th>
                   <th>الحالة</th>
                   <th>ملاحظات</th>
@@ -950,10 +969,8 @@ export function Checks() {
                     <td>${check.checkNumber}</td>
                     <td>${check.bank}</td>
                     <td>${check.nameOnCheck || "-"}</td>
-                    <td>${check.amount.toLocaleString("en-IL", {
-                      style: "currency",
-                      currency: "ILS",
-                    })}</td>
+                    <td>${formatMoney(check.amount, check.currency)}</td>
+                    <td>${check.currency}</td>
                     <td>${new Date(check.dueDate).toLocaleDateString("en-GB")}</td>
                     <td class="status-${check.status}">${getStatusText(
                       check.status
@@ -967,12 +984,15 @@ export function Checks() {
             </table>
             <div class="summary">
               <p><strong>إجمالي الشيكات:</strong> ${filteredChecks.length}</p>
-              <p><strong>إجمالي المبالغ:</strong> ${filteredChecks
-                .reduce((sum, check) => sum + check.amount, 0)
-                .toLocaleString("en-IL", {
-                  style: "currency",
-                  currency: "ILS",
-                })}</p>
+              ${sumByCurrency(filteredChecks)
+                .map(
+                  ({ currency, total }) =>
+                    `<p><strong>إجمالي المبالغ (${currency}):</strong> ${formatMoney(
+                      total,
+                      currency
+                    )}</p>`
+                )
+                .join("")}
             </div>
           </body>
           </html>
@@ -1084,6 +1104,9 @@ export function Checks() {
           checkNumber: checkData.checkNumber,
           bank: checkData.bank,
           amount: checkData.amount,
+          // The import sheet carries no currency column, so an imported
+          // cheque is a shekel cheque.
+          currency: DEFAULT_CURRENCY,
           dueDate: formattedDate,
           status: "غير محدد" as CustomerCheck["status"],
           notes: checkData.notes,
@@ -1091,15 +1114,22 @@ export function Checks() {
           createdAt: new Date().toISOString(),
         };
 
-        await addDoc(collection(db, "customerChecks"), newCheck);
+        const checkRef = await addDoc(
+          collection(db, "customerChecks"),
+          newCheck
+        );
 
-        // Also add it as a payment
+        // Also add it as a payment. The link is stored up front, exactly as
+        // the manual add path does — resolving it later by cheque number
+        // alone is what once let an edit land on the wrong row.
         const newPayment = {
+          checkId: checkRef.id,
           customerId: importForm.customerId,
           customerName: customer.name,
           date: new Date().toISOString().split("T")[0], // Use current date for payment
           type: "check" as "cash" | "check",
           amount: checkData.amount,
+          currency: DEFAULT_CURRENCY,
           notes: checkData.notes || `دفعة شيك - ${checkData.notes || ""}`,
           checkNumber: checkData.checkNumber,
           checkBank: checkData.bank,
@@ -1138,12 +1168,10 @@ export function Checks() {
     }
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-IL", {
-      style: "currency",
-      currency: "ILS",
-    }).format(amount);
-  };
+  // Every amount is shown in the currency its own cheque carries; nothing
+  // is converted, so a total that would mix currencies is split instead.
+  const formatCurrency = (amount: number, currency?: unknown) =>
+    formatMoney(amount, currency);
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString("en-GB");
@@ -1238,11 +1266,16 @@ export function Checks() {
             </div>
             <div className="summary-content">
               <h3>إجمالي المبالغ</h3>
-              <p className="summary-number">
-                {formatCurrency(
-                  filteredChecks.reduce((sum, check) => sum + check.amount, 0)
-                )}
-              </p>
+              {/* One line per currency present — amounts are never summed
+                  across currencies. */}
+              {sumByCurrency(filteredChecks).map(({ currency, total }) => (
+                <p
+                  className="summary-number summary-number-multi"
+                  key={currency}
+                >
+                  {formatCurrency(total, currency)}
+                </p>
+              ))}
             </div>
           </div>
           <div className="summary-card">
@@ -1394,7 +1427,7 @@ export function Checks() {
 
               <div className="chq-cheque-mid">
                 <div className="chq-amountbox">
-                  {formatCurrency(check.amount)}
+                  {formatCurrency(check.amount, check.currency)}
                 </div>
                 <div className="chq-due">
                   <span>تاريخ الاستحقاق</span>
@@ -1576,7 +1609,7 @@ export function Checks() {
                 />
               </div>
 
-              <div className="form-row">
+              <div className="form-row form-row-triple">
                 <div className="form-group">
                   <label>المبلغ *</label>
                   <input
@@ -1593,6 +1626,25 @@ export function Checks() {
                     placeholder="أدخل المبلغ"
                     className="form-input"
                   />
+                </div>
+                <div className="form-group">
+                  <label>العملة *</label>
+                  <select
+                    value={checkForm.currency}
+                    onChange={(e) =>
+                      setCheckForm({
+                        ...checkForm,
+                        currency: e.target.value as Currency,
+                      })
+                    }
+                    className="form-input"
+                  >
+                    {CURRENCY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="form-group">
                   <label>تاريخ الاستحقاق *</label>
@@ -1720,9 +1772,13 @@ export function Checks() {
                           <span>{seriesEntries.length} شيكات</span>
                           <span className="series-total">
                             المجموع:{" "}
-                            {seriesEntries
-                              .reduce((sum, e) => sum + (e.amount || 0), 0)
-                              .toLocaleString()}
+                            {formatCurrency(
+                              seriesEntries.reduce(
+                                (sum, e) => sum + (e.amount || 0),
+                                0
+                              ),
+                              checkForm.currency
+                            )}
                           </span>
                         </div>
                         {new Set(seriesEntries.map((e) => e.checkNumber))
@@ -1883,7 +1939,7 @@ export function Checks() {
                 />
               </div>
 
-              <div className="form-row">
+              <div className="form-row form-row-triple">
                 <div className="form-group">
                   <label>المبلغ *</label>
                   <input
@@ -1900,6 +1956,25 @@ export function Checks() {
                     placeholder="أدخل المبلغ"
                     className="form-input"
                   />
+                </div>
+                <div className="form-group">
+                  <label>العملة *</label>
+                  <select
+                    value={checkForm.currency}
+                    onChange={(e) =>
+                      setCheckForm({
+                        ...checkForm,
+                        currency: e.target.value as Currency,
+                      })
+                    }
+                    className="form-input"
+                  >
+                    {CURRENCY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="form-group">
                   <label>تاريخ الاستحقاق *</label>

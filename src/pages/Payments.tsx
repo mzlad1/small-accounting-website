@@ -33,6 +33,15 @@ import { db } from "../config/firebase";
 import { subscribeAll } from "../utils/live";
 import { matchesSearch } from "../utils/search";
 import {
+  CURRENCY_OPTIONS,
+  Currency,
+  DEFAULT_CURRENCY,
+  formatMoney,
+  formatTotalsByCurrency,
+  normalizeCurrency,
+  sumByCurrency,
+} from "../utils/currency";
+import {
   AMBIGUOUS_LINK_MESSAGE,
   findCheckForPayment,
 } from "../utils/checkLink";
@@ -61,6 +70,9 @@ interface Payment {
   date: string;
   type: "cash" | "check";
   amount: number;
+  /** The cheque's own currency. Absent on everything written before the
+      field existed, and on cash, both of which are shekel. */
+  currency?: Currency;
   notes?: string;
   checkNumber?: string;
   checkBank?: string;
@@ -100,6 +112,7 @@ export function Payments() {
     date: new Date().toISOString().split("T")[0],
     type: "cash" as Payment["type"],
     amount: 0,
+    currency: DEFAULT_CURRENCY as Currency,
     notes: "",
     checkNumber: "",
     checkBank: "",
@@ -253,7 +266,9 @@ export function Payments() {
 
     // Group check payments by customer and date
     checkPayments.forEach((payment) => {
-      const key = `${payment.customerId}_${payment.date}`;
+      const key = `${payment.customerId}_${payment.date}_${normalizeCurrency(
+        payment.currency
+      )}`;
       if (!checkPaymentsByCustomerAndDate[key]) {
         checkPaymentsByCustomerAndDate[key] = [];
       }
@@ -439,10 +454,15 @@ export function Payments() {
     }
   };
 
+  /** Cash is always shekel; only a cheque offers the currency select. */
+  const formCurrency = (): Currency =>
+    paymentForm.type === "check" ? paymentForm.currency : DEFAULT_CURRENCY;
+
   const handleAddPayment = async () => {
     try {
       const newPayment = {
         ...paymentForm,
+        currency: formCurrency(),
         createdAt: new Date().toISOString(),
       };
 
@@ -465,6 +485,7 @@ export function Payments() {
           checkNumber: paymentForm.checkNumber!,
           bank: paymentForm.checkBank!,
           amount: paymentForm.amount,
+          currency: formCurrency(),
           dueDate: paymentForm.checkDate!, // Use check date as due date
           status: "pending" as "pending" | "collected" | "returned",
           notes: paymentForm.notes || `دفعة شيك - ${paymentForm.notes || ""}`,
@@ -491,6 +512,7 @@ export function Payments() {
         date: new Date().toISOString().split("T")[0],
         type: "cash",
         amount: 0,
+        currency: DEFAULT_CURRENCY,
         notes: "",
         checkNumber: "",
         checkBank: "",
@@ -524,6 +546,7 @@ export function Payments() {
       date: payment.date,
       type: payment.type,
       amount: payment.amount,
+      currency: normalizeCurrency(payment.currency),
       notes: payment.notes || "",
       checkNumber: payment.checkNumber || "",
       checkBank: payment.checkBank || "",
@@ -541,6 +564,7 @@ export function Payments() {
     try {
       const updatedPayment = {
         ...paymentForm,
+        currency: formCurrency(),
         updatedAt: new Date().toISOString(),
       };
 
@@ -565,6 +589,7 @@ export function Payments() {
           checkNumber: paymentForm.checkNumber!,
           bank: paymentForm.checkBank!,
           amount: paymentForm.amount,
+          currency: formCurrency(),
           dueDate: paymentForm.checkDate!, // Use check date as due date
           notes: paymentForm.notes || `دفعة شيك - ${paymentForm.notes || ""}`,
           nameOnCheck: paymentForm.nameOnCheck || customer?.name || "",
@@ -592,6 +617,7 @@ export function Payments() {
         date: new Date().toISOString().split("T")[0],
         type: "cash",
         amount: 0,
+        currency: DEFAULT_CURRENCY,
         notes: "",
         checkNumber: "",
         checkBank: "",
@@ -672,12 +698,21 @@ export function Payments() {
     return type === "cash" ? "cash" : "check";
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-IL", {
-      style: "currency",
-      currency: "ILS",
-    }).format(amount);
-  };
+  // Amounts print in their own currency; nothing is converted.
+  const formatCurrency = (amount: number, currency?: unknown) =>
+    formatMoney(amount, currency);
+
+  /** A printed summary line per currency, so no two are ever added up. */
+  const printTotals = (label: string, rows: Payment[]) =>
+    sumByCurrency(rows)
+      .map(
+        ({ currency, total }) =>
+          `<p><strong>${label} (${currency}):</strong> ${formatMoney(
+            total,
+            currency
+          )}</p>`
+      )
+      .join("");
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString("en-GB");
@@ -689,7 +724,6 @@ export function Payments() {
   interface MonthGroup {
     key: string;
     label: string;
-    total: number;
     items: Payment[];
   }
 
@@ -714,14 +748,11 @@ export function Payments() {
                 year: "numeric",
               })
             : "بدون تاريخ",
-          total: 0,
           items: [],
         });
       }
 
-      const group = groups[index[key]];
-      group.items.push(payment);
-      group.total += payment.amount || 0;
+      groups[index[key]].items.push(payment);
     });
 
     return groups;
@@ -789,7 +820,10 @@ export function Payments() {
                     <td><span class="type-badge ${getTypeClass(
                       payment.type
                     )}">${getTypeText(payment.type)}</span></td>
-                    <td>${formatCurrency(payment.amount)}</td>
+                    <td>${formatCurrency(
+                      payment.amount,
+                      payment.currency
+                    )}</td>
                     <td>${payment.notes || "-"}</td>
                     <td>${
                       payment.type === "check"
@@ -813,19 +847,15 @@ export function Payments() {
               <p><strong>إجمالي المدفوعات:</strong> ${
                 filteredPayments.length
               }</p>
-              <p><strong>إجمالي المبالغ:</strong> ${formatCurrency(
-                filteredPayments.reduce((sum, p) => sum + p.amount, 0)
-              )}</p>
-              <p><strong>المدفوعات النقدية:</strong> ${formatCurrency(
-                filteredPayments
-                  .filter((p) => p.type === "cash")
-                  .reduce((sum, p) => sum + p.amount, 0)
-              )}</p>
-              <p><strong>المدفوعات بالشيك:</strong> ${formatCurrency(
-                filteredPayments
-                  .filter((p) => p.type === "check")
-                  .reduce((sum, p) => sum + p.amount, 0)
-              )}</p>
+              ${printTotals("إجمالي المبالغ", filteredPayments)}
+              ${printTotals(
+                "المدفوعات النقدية",
+                filteredPayments.filter((p) => p.type === "cash")
+              )}
+              ${printTotals(
+                "المدفوعات بالشيك",
+                filteredPayments.filter((p) => p.type === "check")
+              )}
             </div>
           </body>
           </html>
@@ -921,14 +951,14 @@ export function Payments() {
             </div>
             <div className="summary-content">
               <h3>إجمالي المبالغ</h3>
-              <p className="summary-number">
-                {formatCurrency(
-                  filteredPayments.reduce(
-                    (sum, payment) => sum + payment.amount,
-                    0
-                  )
-                )}
-              </p>
+              {sumByCurrency(filteredPayments).map(({ currency, total }) => (
+                <p
+                  className="summary-number summary-number-multi"
+                  key={currency}
+                >
+                  {formatCurrency(total, currency)}
+                </p>
+              ))}
             </div>
           </div>
           <div className="summary-card">
@@ -937,13 +967,16 @@ export function Payments() {
             </div>
             <div className="summary-content">
               <h3>المدفوعات النقدية</h3>
-              <p className="summary-number">
-                {formatCurrency(
-                  filteredPayments
-                    .filter((payment) => payment.type === "cash")
-                    .reduce((sum, payment) => sum + payment.amount, 0)
-                )}
-              </p>
+              {sumByCurrency(
+                filteredPayments.filter((payment) => payment.type === "cash")
+              ).map(({ currency, total }) => (
+                <p
+                  className="summary-number summary-number-multi"
+                  key={currency}
+                >
+                  {formatCurrency(total, currency)}
+                </p>
+              ))}
             </div>
           </div>
           <div className="summary-card">
@@ -952,13 +985,16 @@ export function Payments() {
             </div>
             <div className="summary-content">
               <h3>المدفوعات بالشيك</h3>
-              <p className="summary-number">
-                {formatCurrency(
-                  filteredPayments
-                    .filter((payment) => payment.type === "check")
-                    .reduce((sum, payment) => sum + payment.amount, 0)
-                )}
-              </p>
+              {sumByCurrency(
+                filteredPayments.filter((payment) => payment.type === "check")
+              ).map(({ currency, total }) => (
+                <p
+                  className="summary-number summary-number-multi"
+                  key={currency}
+                >
+                  {formatCurrency(total, currency)}
+                </p>
+              ))}
             </div>
           </div>
         </div>
@@ -1044,7 +1080,7 @@ export function Payments() {
                 <h4>{group.label}</h4>
                 <span className="pay-month-rule" />
                 <span className="pay-month-total">
-                  {formatCurrency(group.total)}
+                  {formatTotalsByCurrency(group.items)}
                 </span>
               </div>
               <div className="pay-month-list">
@@ -1091,7 +1127,7 @@ export function Payments() {
                     </div>
 
                     <div className="pay-entry-amount">
-                      {formatCurrency(payment.amount)}
+                      {formatCurrency(payment.amount, payment.currency)}
                     </div>
 
                     <div className="pay-actions">
@@ -1309,7 +1345,7 @@ export function Payments() {
               )}
 
               {paymentForm.type === "check" && (
-                <div className="form-row">
+                <div className="form-row form-row-triple">
                   <div className="form-group">
                     <label>تاريخ الشيك *</label>
                     <input
@@ -1323,6 +1359,25 @@ export function Payments() {
                       }
                       className="form-input"
                     />
+                  </div>
+                  <div className="form-group">
+                    <label>العملة *</label>
+                    <select
+                      value={paymentForm.currency}
+                      onChange={(e) =>
+                        setPaymentForm({
+                          ...paymentForm,
+                          currency: e.target.value as Currency,
+                        })
+                      }
+                      className="form-input"
+                    >
+                      {CURRENCY_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className="form-group">
                     <label>الاسم على الشيك</label>
@@ -1537,7 +1592,7 @@ export function Payments() {
               )}
 
               {paymentForm.type === "check" && (
-                <div className="form-row">
+                <div className="form-row form-row-triple">
                   <div className="form-group">
                     <label>تاريخ الشيك *</label>
                     <input
@@ -1551,6 +1606,25 @@ export function Payments() {
                       }
                       className="form-input"
                     />
+                  </div>
+                  <div className="form-group">
+                    <label>العملة *</label>
+                    <select
+                      value={paymentForm.currency}
+                      onChange={(e) =>
+                        setPaymentForm({
+                          ...paymentForm,
+                          currency: e.target.value as Currency,
+                        })
+                      }
+                      className="form-input"
+                    >
+                      {CURRENCY_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className="form-group">
                     <label>الاسم على الشيك</label>

@@ -42,6 +42,15 @@ import {
 } from "../utils/checkSeries";
 import { subscribeAll } from "../utils/live";
 import { matchesSearch } from "../utils/search";
+import {
+  CURRENCY_OPTIONS,
+  Currency,
+  DEFAULT_CURRENCY,
+  currencySymbol,
+  formatMoney,
+  normalizeCurrency,
+  sumByCurrency,
+} from "../utils/currency";
 import { Pagination } from "../components/Pagination";
 import {
   FiltersBar,
@@ -59,7 +68,7 @@ interface PersonalCheck {
   checkNumber: string;
   bank: string;
   amount: number;
-  currency: "شيقل جديد" | "دولار";
+  currency: Currency;
   dueDate: string;
   status: "pending" | "paid" | "returned" | "overdue" | "undefined";
   notes?: string;
@@ -103,7 +112,7 @@ export function PersonalChecks() {
     checkNumber: "",
     bank: "",
     amount: 0,
-    currency: "شيقل جديد" as "شيقل جديد" | "دولار",
+    currency: DEFAULT_CURRENCY as Currency,
     dueDate: new Date().toISOString().split("T")[0],
     notes: "",
   });
@@ -248,7 +257,7 @@ export function PersonalChecks() {
         checkNumber: checkData.checkNumber,
         bank: checkData.bank,
         amount: checkData.amount,
-        currency: checkData.currency || "شيقل جديد", // Default to shekel if not set
+        currency: normalizeCurrency(checkData.currency),
         dueDate: checkData.dueDate,
         status: checkData.status,
         notes: checkData.notes,
@@ -416,7 +425,7 @@ export function PersonalChecks() {
           checkNumber: "",
           bank: "",
           amount: 0,
-          currency: "شيقل جديد",
+          currency: checkForm.currency,
           dueDate: new Date().toISOString().split("T")[0],
           notes: "",
         });
@@ -442,7 +451,7 @@ export function PersonalChecks() {
         checkNumber: "",
         bank: "",
         amount: 0,
-        currency: "شيقل جديد",
+        currency: checkForm.currency,
         dueDate: new Date().toISOString().split("T")[0],
         notes: "",
       });
@@ -477,7 +486,7 @@ export function PersonalChecks() {
         checkNumber: "",
         bank: "",
         amount: 0,
-        currency: "شيقل جديد",
+        currency: checkForm.currency,
         dueDate: new Date().toISOString().split("T")[0],
         notes: "",
       });
@@ -660,7 +669,7 @@ export function PersonalChecks() {
                     <td>${check.checkNumber}</td>
                     <td>${check.bank}</td>
                     <td>${check.amount.toLocaleString("en-IL")}</td>
-                    <td>${check.currency === "شيقل جديد" ? "₪" : "$"}</td>
+                    <td>${currencySymbol(check.currency).trim()}</td>
                     <td>${new Date(check.dueDate).toLocaleDateString("en-GB")}</td>
                     <td class="status-${check.status}">${getStatusText(
                       check.status
@@ -674,20 +683,15 @@ export function PersonalChecks() {
             </table>
             <div class="summary">
               <p><strong>إجمالي الشيكات:</strong> ${filteredChecks.length}</p>
-              <p><strong>إجمالي المبالغ (شيقل جديد):</strong> ${filteredChecks
-                .filter((check) => check.currency === "شيقل جديد")
-                .reduce((sum, check) => sum + check.amount, 0)
-                .toLocaleString("en-IL", {
-                  style: "currency",
-                  currency: "ILS",
-                })}</p>
-              <p><strong>إجمالي المبالغ (دولار):</strong> ${filteredChecks
-                .filter((check) => check.currency === "دولار")
-                .reduce((sum, check) => sum + check.amount, 0)
-                .toLocaleString("en-US", {
-                  style: "currency",
-                  currency: "USD",
-                })}</p>
+              ${sumByCurrency(filteredChecks)
+                .map(
+                  ({ currency, total }) =>
+                    `<p><strong>إجمالي المبالغ (${currency}):</strong> ${formatMoney(
+                      total,
+                      currency
+                    )}</p>`
+                )
+                .join("")}
             </div>
           </body>
           </html>
@@ -701,21 +705,26 @@ export function PersonalChecks() {
     }
   };
 
-  const formatCurrency = (
-    amount: number,
-    currency: "شيقل جديد" | "دولار" = "شيقل جديد"
-  ) => {
-    if (currency === "دولار") {
-      return new Intl.NumberFormat("en-US", {
-        style: "currency",
-        currency: "USD",
-      }).format(amount);
-    } else {
-      return new Intl.NumberFormat("en-IL", {
-        style: "currency",
-        currency: "ILS",
-      }).format(amount);
-    }
+  const formatCurrency = (amount: number, currency?: unknown) =>
+    formatMoney(amount, currency);
+
+  /** "- 12 شيك (دولار)" per currency actually present in the file. */
+  const describeImportCounts = (rows: PersonalCheck[]) =>
+    sumByCurrency(rows)
+      .map(
+        ({ currency }) =>
+          `- ${
+            rows.filter((r) => r.currency === currency).length
+          } شيك (${currency})`
+      )
+      .join("\n");
+
+  /** CSV currency cell → a known currency; anything unrecognised is shekel. */
+  const pickImportCurrency = (cell: string | undefined): Currency => {
+    const text = (cell || "").trim();
+    if (text.includes("دولار")) return "دولار";
+    if (text.includes("دينار")) return "دينار أردني";
+    return DEFAULT_CURRENCY;
   };
 
   const formatDate = (dateString: string) => {
@@ -840,10 +849,7 @@ export function PersonalChecks() {
             checkNumber: checkNumber.trim(),
             bank: bank.trim(),
             amount: parsedAmount,
-            currency:
-              currency && currency.trim().includes("دولار")
-                ? "دولار"
-                : "شيقل جديد",
+            currency: pickImportCurrency(currency),
             dueDate: formattedDate,
             status: checkStatus,
             notes: notes && notes.trim() ? notes.trim() : "",
@@ -891,11 +897,9 @@ export function PersonalChecks() {
       const confirmed = window.confirm(
         `هل أنت متأكد من استيراد ${
           checksToImport.length
-        } شيك؟\n\nسيتم استيراد:\n- ${
-          checksToImport.filter((c) => c.currency === "شيقل جديد").length
-        } شيك بالشيقل\n- ${
-          checksToImport.filter((c) => c.currency === "دولار").length
-        } شيك بالدولار`
+        } شيك؟\n\nسيتم استيراد:\n${describeImportCounts(
+          checksToImport
+        )}`
       );
 
       if (!confirmed) return;
@@ -908,11 +912,7 @@ export function PersonalChecks() {
       }
 
       alert(
-        `تم استيراد ${checksToImport.length} شيك بنجاح!\n\n- ${
-          checksToImport.filter((c) => c.currency === "شيقل جديد").length
-        } شيك بالشيقل\n- ${
-          checksToImport.filter((c) => c.currency === "دولار").length
-        } شيك بالدولار`
+        `تم استيراد ${checksToImport.length} شيك بنجاح!\n\n${describeImportCounts(checksToImport)}`
       );
       setShowImportModal(false);
       setImportFile(null);
@@ -1087,7 +1087,7 @@ export function PersonalChecks() {
               <div className="pch-cheque-foot">
                 <span className="pch-meta">
                   العملة:{" "}
-                  <b>{check.currency === "شيقل جديد" ? "₪" : "$"}</b>
+                  <b>{currencySymbol(check.currency).trim()}</b>
                 </span>
                 <div className="pch-actions">
                   <div className="status-update-dropdown">
@@ -1233,13 +1233,16 @@ export function PersonalChecks() {
                     onChange={(e) =>
                       setCheckForm({
                         ...checkForm,
-                        currency: e.target.value as "شيقل جديد" | "دولار",
+                        currency: e.target.value as Currency,
                       })
                     }
                     className="form-input"
                   >
-                    <option value="شيقل جديد">شيقل جديد (₪)</option>
-                    <option value="دولار">دولار ($)</option>
+                    {CURRENCY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -1371,9 +1374,13 @@ export function PersonalChecks() {
                           <span>{seriesEntries.length} شيكات</span>
                           <span className="series-total">
                             المجموع:{" "}
-                            {seriesEntries
-                              .reduce((sum, e) => sum + (e.amount || 0), 0)
-                              .toLocaleString()}
+                            {formatCurrency(
+                              seriesEntries.reduce(
+                                (sum, e) => sum + (e.amount || 0),
+                                0
+                              ),
+                              checkForm.currency
+                            )}
                           </span>
                         </div>
                         {new Set(seriesEntries.map((e) => e.checkNumber))
@@ -1509,13 +1516,16 @@ export function PersonalChecks() {
                     onChange={(e) =>
                       setCheckForm({
                         ...checkForm,
-                        currency: e.target.value as "شيقل جديد" | "دولار",
+                        currency: e.target.value as Currency,
                       })
                     }
                     className="form-input"
                   >
-                    <option value="شيقل جديد">شيقل جديد (₪)</option>
-                    <option value="دولار">دولار ($)</option>
+                    {CURRENCY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -1642,7 +1652,7 @@ export function PersonalChecks() {
                     | رقم الشيك
                   </li>
                   <li>التاريخ يمكن أن يكون بصيغة DD/M/YYYY أو DD/MM/YYYY</li>
-                  <li>العملة: "شيقل جديد" أو "دولار"</li>
+                  <li>العملة: "شيقل جديد" أو "دولار" أو "دينار أردني"</li>
                   <li>الحالة: "تم الصرف" = مدفوع، فارغ = غير محدد</li>
                 </ul>
                 <div className="format-example">

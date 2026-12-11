@@ -32,6 +32,12 @@ import {
 } from "firebase/firestore";
 import { db } from "../config/firebase";
 import { subscribeAll } from "../utils/live";
+import {
+  Currency,
+  formatMoney,
+  isShekel,
+  normalizeCurrency,
+} from "../utils/currency";
 import "./Dashboard.css";
 
 interface Customer {
@@ -60,6 +66,7 @@ interface Payment {
   date: string;
   type: "cash" | "check";
   amount: number;
+  currency?: Currency;
   notes?: string;
   checkId?: string;
 }
@@ -71,6 +78,7 @@ interface CustomerCheck {
   checkNumber: string;
   bank: string;
   amount: number;
+  currency?: Currency;
   dueDate: string;
   status: string;
   notes?: string;
@@ -82,6 +90,7 @@ interface PersonalCheck {
   checkNumber: string;
   bank: string;
   amount: number;
+  currency?: Currency;
   dueDate: string;
   status: string;
   notes?: string;
@@ -92,6 +101,7 @@ interface Check {
   customerPayee: string;
   checkNumber: string;
   amount: number;
+  currency?: Currency;
   dueDate: string;
   status: "pending" | "cleared" | "overdue" | "cancelled";
   type: "customer" | "personal";
@@ -264,6 +274,7 @@ export function Dashboard() {
         date: data.date,
         type: data.type,
         amount: data.amount,
+        currency: normalizeCurrency(data.currency),
         notes: data.notes,
         checkId: data.checkId,
       });
@@ -280,6 +291,7 @@ export function Dashboard() {
         checkNumber: data.checkNumber,
         bank: data.bank,
         amount: data.amount,
+        currency: normalizeCurrency(data.currency),
         dueDate: data.dueDate,
         status: data.status,
         notes: data.notes,
@@ -296,6 +308,7 @@ export function Dashboard() {
         checkNumber: data.checkNumber,
         bank: data.bank,
         amount: data.amount,
+        currency: normalizeCurrency(data.currency),
         dueDate: data.dueDate,
         status: data.status,
         notes: data.notes,
@@ -335,19 +348,21 @@ export function Dashboard() {
       (sum, order) => sum + calculateOrderTotal(order.id),
       0
     );
+    // Receivables and payables are shekel figures. Cheques in another
+    // currency are counted in the "due this week" count below, but their
+    // amounts are never added to a shekel total.
     const totalPendingCustomerChecks = customerChecks
-      .filter((check) => check.status === "pending")
+      .filter((check) => check.status === "pending" && isShekel(check.currency))
       .reduce((sum, check) => sum + check.amount, 0);
-    const totalPaymentsReceived = payments.reduce(
-      (sum, payment) => sum + payment.amount,
-      0
-    );
+    const totalPaymentsReceived = payments
+      .filter((payment) => isShekel(payment.currency))
+      .reduce((sum, payment) => sum + payment.amount, 0);
     const totalReceivables =
       totalOrders + totalPendingCustomerChecks - totalPaymentsReceived;
 
     // Calculate total payables (pending personal checks)
     const totalPendingPersonalChecks = personalChecks
-      .filter((check) => check.status === "pending")
+      .filter((check) => check.status === "pending" && isShekel(check.currency))
       .reduce((sum, check) => sum + check.amount, 0);
 
     // Calculate checks due this week
@@ -471,6 +486,7 @@ export function Dashboard() {
           customerPayee: check.customerName,
           checkNumber: check.checkNumber,
           amount: check.amount,
+          currency: check.currency,
           dueDate: check.dueDate,
           status:
             check.status === "pending"
@@ -496,6 +512,7 @@ export function Dashboard() {
           customerPayee: check.payee,
           checkNumber: check.checkNumber,
           amount: check.amount,
+          currency: check.currency,
           dueDate: check.dueDate,
           status:
             check.status === "pending"
@@ -619,12 +636,10 @@ export function Dashboard() {
     }
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-IL", {
-      style: "currency",
-      currency: "ILS",
-    }).format(amount);
-  };
+  // The headline cards are shekel figures (foreign rows are excluded from
+  // them); a listed cheque prints in its own currency.
+  const formatCurrency = (amount: number, currency?: unknown) =>
+    formatMoney(amount, currency);
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString("en-GB");
@@ -1040,7 +1055,7 @@ export function Dashboard() {
                     </td>
                     <td>
                       <span className="check-amount">
-                        {formatCurrency(check.amount)}
+                        {formatCurrency(check.amount, check.currency)}
                       </span>
                     </td>
                     <td>

@@ -34,6 +34,7 @@ import {
 import { db } from "../config/firebase";
 import { subscribeAll } from "../utils/live";
 import { matchesSearch } from "../utils/search";
+import { Currency, isShekel, normalizeCurrency } from "../utils/currency";
 import { Pagination } from "../components/Pagination";
 import {
   FiltersBar,
@@ -75,6 +76,7 @@ interface Payment {
   date: string;
   type: "cash" | "check";
   amount: number;
+  currency?: Currency;
   notes?: string;
   checkId?: string;
 }
@@ -289,6 +291,7 @@ export function Customers() {
         date: data.date,
         type: data.type,
         amount: data.amount,
+        currency: normalizeCurrency(data.currency),
         notes: data.notes,
         checkId: data.checkId,
       });
@@ -344,10 +347,12 @@ export function Customers() {
         );
         return sum + orderTotal;
       }, 0);
-      const totalPayments = customerPayments.reduce(
-        (sum, payment) => sum + payment.amount,
-        0
-      );
+      // Orders are priced in shekels, so only shekel payments reduce the
+      // balance. A cheque in another currency is shown on the cheques and
+      // payments pages in its own currency, never converted into this one.
+      const totalPayments = customerPayments
+        .filter((payment) => isShekel(payment.currency))
+        .reduce((sum, payment) => sum + payment.amount, 0);
       const currentBalance = totalOrders - totalPayments;
 
       // Calculate lastActivity

@@ -1300,3 +1300,13 @@ svg.stat-icon {
     background: transparent;
   }
 }
+
+/* A customer holding cheques in another currency: the amount sits beside
+   the shekel balance rather than inside it, so it is never lost to view. */
+.balance-foreign {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-secondary, #6f6459);
+}
