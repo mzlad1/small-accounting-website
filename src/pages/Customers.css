@@ -1408,17 +1408,25 @@ svg.stat-icon {
 }
 
 /* Account kind: عميل or مشروع. Two cards rather than a select, because
-   the hint under each is what actually tells them apart. */
+   the hint under each is what actually tells them apart.
+
+   These are <label> elements inside a .form-group, so every rule here has
+   to out-specify `.form-group label { display: block; font-size: .78rem;
+   font-weight: 600; color: … }` (0,1,1) — which is defined in several
+   page stylesheets and all of them load globally. A bare
+   `.account-kind-option` (0,1,0) loses, which collapsed the card onto one
+   line and flattened the label into the hint. */
 .account-kind-choice {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.6rem;
 }
 
-.account-kind-option {
+.account-kind-choice .account-kind-option {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 0.2rem;
+  margin: 0;
   padding: 0.6rem 0.7rem;
   border: 1.5px solid var(--border, #e3d9c9);
   border-radius: 8px;
@@ -1427,27 +1435,31 @@ svg.stat-icon {
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.account-kind-option input {
+.account-kind-choice .account-kind-option input {
   position: absolute;
   opacity: 0;
   width: 0;
   height: 0;
 }
 
-.account-kind-option.selected {
+.account-kind-choice .account-kind-option.selected {
   border-color: var(--accent, #bc5727);
   background: var(--accent-soft, #f6e7dc);
 }
 
-.account-kind-label {
+.account-kind-choice .account-kind-label {
+  display: block;
   font-weight: 700;
   font-size: 0.9rem;
+  line-height: 1.4;
   color: var(--text-primary, #2e2721);
 }
 
-.account-kind-hint {
+.account-kind-choice .account-kind-hint {
+  display: block;
+  font-weight: 400;
   font-size: 0.68rem;
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--text-secondary, #6f6459);
 }
 
