@@ -705,14 +705,14 @@ export function Statements() {
                     <span class="summary-label">إجمالي الطلبات</span>
                   </div>
                   <div class="summary-item">
-                    <span class="summary-value">${formatCurrency(
-                      statement.totalPayments
+                    <span class="summary-value">${formatTotalsByCurrency(
+                      statement.payments
                     )}</span>
                     <span class="summary-label">إجمالي المدفوعات</span>
                   </div>
                   <div class="summary-item">
-                    <span class="summary-value">${formatCurrency(
-                      statement.totalChecks
+                    <span class="summary-value">${formatTotalsByCurrency(
+                      statement.checks.filter((c) => c.status === "pending")
                     )}</span>
                     <span class="summary-label">إجمالي الشيكات</span>
                   </div>
@@ -837,7 +837,10 @@ export function Statements() {
                               ${payment.type === "cash" ? "نقداً" : "شيك"}
                             </span>
                           </td>
-                          <td>${formatCurrency(payment.amount)}</td>
+                          <td>${formatCurrency(
+                            payment.amount,
+                            payment.currency
+                          )}</td>
                           <td>${payment.notes || "-"}</td>
                         </tr>
                       `
@@ -873,7 +876,10 @@ export function Statements() {
                         <tr>
                           <td>${check.checkNumber}</td>
                           <td>${check.bank}</td>
-                          <td>${formatCurrency(check.amount)}</td>
+                          <td>${formatCurrency(
+                            check.amount,
+                            check.currency
+                          )}</td>
                           <td>${formatDate(check.dueDate)}</td>
                           <td>
                             <span class="status-badge status-${getCheckStatusClass(
@@ -1315,7 +1321,7 @@ export function Statements() {
                     <div className="payments-summary">
                       <span className="count">{statement.payments.length}</span>
                       <span className="total">
-                        {formatCurrency(statement.totalPayments)}
+                        {formatTotalsByCurrency(statement.payments)}
                       </span>
                     </div>
                   </td>
@@ -1323,7 +1329,9 @@ export function Statements() {
                     <div className="checks-summary">
                       <span className="count">{statement.checks.length}</span>
                       <span className="total">
-                        {formatCurrency(statement.totalChecks)}
+                        {formatTotalsByCurrency(
+                          statement.checks.filter((c) => c.status === "pending")
+                        )}
                       </span>
                     </div>
                   </td>
@@ -1496,7 +1504,12 @@ export function Statements() {
                                             : "شيك"}
                                         </span>
                                       </td>
-                                      <td>{formatCurrency(payment.amount)}</td>
+                                      <td>
+                                        {formatCurrency(
+                                          payment.amount,
+                                          payment.currency
+                                        )}
+                                      </td>
                                       <td>{payment.notes || "-"}</td>
                                     </tr>
                                   ))}
@@ -1532,7 +1545,12 @@ export function Statements() {
                                     <tr key={check.id}>
                                       <td>{check.checkNumber}</td>
                                       <td>{check.bank}</td>
-                                      <td>{formatCurrency(check.amount)}</td>
+                                      <td>
+                                        {formatCurrency(
+                                          check.amount,
+                                          check.currency
+                                        )}
+                                      </td>
                                       <td>{formatDate(check.dueDate)}</td>
                                       <td>
                                         <span
