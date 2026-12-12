@@ -1004,11 +1004,7 @@ export function CustomerAccount() {
     try {
       const newPayment = {
         ...paymentForm,
-        // Cash is always shekel; only a cheque offers the currency select.
-        currency:
-          paymentForm.type === "check"
-            ? paymentForm.currency
-            : DEFAULT_CURRENCY,
+        currency: paymentForm.currency,
         customerId: customerId!,
         customerName: customer?.name || "",
         createdAt: new Date().toISOString(),
@@ -2641,11 +2637,9 @@ export function CustomerAccount() {
                       </select>
                     </div>
                   </div>
-                  <div
-                    className={`ca-form-row ${
-                      paymentForm.type === "check" ? "" : "ca-form-row-single"
-                    }`}
-                  >
+                  {/* Dollars are taken and paid in cash too, so the
+                      currency sits beside every amount, not just cheques. */}
+                  <div className="ca-form-row">
                     <div className="ca-form-group">
                       <label>المبلغ *</label>
                       <input
@@ -2662,27 +2656,25 @@ export function CustomerAccount() {
                         className="ca-form-input"
                       />
                     </div>
-                    {paymentForm.type === "check" && (
-                      <div className="ca-form-group">
-                        <label>العملة *</label>
-                        <select
-                          value={paymentForm.currency}
-                          onChange={(e) =>
-                            setPaymentForm({
-                              ...paymentForm,
-                              currency: e.target.value as Currency,
-                            })
-                          }
-                          className="ca-form-select"
-                        >
-                          {CURRENCY_OPTIONS.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
+                    <div className="ca-form-group">
+                      <label>العملة *</label>
+                      <select
+                        value={paymentForm.currency}
+                        onChange={(e) =>
+                          setPaymentForm({
+                            ...paymentForm,
+                            currency: e.target.value as Currency,
+                          })
+                        }
+                        className="ca-form-select"
+                      >
+                        {CURRENCY_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                   {paymentForm.type === "check" && (
                     <div className="ca-form-row">

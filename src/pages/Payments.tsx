@@ -454,15 +454,11 @@ export function Payments() {
     }
   };
 
-  /** Cash is always shekel; only a cheque offers the currency select. */
-  const formCurrency = (): Currency =>
-    paymentForm.type === "check" ? paymentForm.currency : DEFAULT_CURRENCY;
-
   const handleAddPayment = async () => {
     try {
       const newPayment = {
         ...paymentForm,
-        currency: formCurrency(),
+        currency: paymentForm.currency,
         createdAt: new Date().toISOString(),
       };
 
@@ -485,7 +481,7 @@ export function Payments() {
           checkNumber: paymentForm.checkNumber!,
           bank: paymentForm.checkBank!,
           amount: paymentForm.amount,
-          currency: formCurrency(),
+          currency: paymentForm.currency,
           dueDate: paymentForm.checkDate!, // Use check date as due date
           status: "pending" as "pending" | "collected" | "returned",
           notes: paymentForm.notes || `دفعة شيك - ${paymentForm.notes || ""}`,
@@ -564,7 +560,7 @@ export function Payments() {
     try {
       const updatedPayment = {
         ...paymentForm,
-        currency: formCurrency(),
+        currency: paymentForm.currency,
         updatedAt: new Date().toISOString(),
       };
 
@@ -589,7 +585,7 @@ export function Payments() {
           checkNumber: paymentForm.checkNumber!,
           bank: paymentForm.checkBank!,
           amount: paymentForm.amount,
-          currency: formCurrency(),
+          currency: paymentForm.currency,
           dueDate: paymentForm.checkDate!, // Use check date as due date
           notes: paymentForm.notes || `دفعة شيك - ${paymentForm.notes || ""}`,
           nameOnCheck: paymentForm.nameOnCheck || customer?.name || "",
@@ -1278,22 +1274,45 @@ export function Payments() {
                 </div>
               </div>
 
-              <div className="form-group">
-                <label>المبلغ *</label>
-                <input
-                  type="number"
-                  value={paymentForm.amount}
-                  onChange={(e) =>
-                    setPaymentForm({
-                      ...paymentForm,
-                      amount: parseFloat(e.target.value),
-                    })
-                  }
-                  min="0"
-                  step="0.01"
-                  placeholder="أدخل المبلغ"
-                  className="form-input"
-                />
+              {/* Money is taken and paid in dollars too, not only by
+                  cheque, so the currency belongs beside every amount. */}
+              <div className="form-row">
+                <div className="form-group">
+                  <label>المبلغ *</label>
+                  <input
+                    type="number"
+                    value={paymentForm.amount}
+                    onChange={(e) =>
+                      setPaymentForm({
+                        ...paymentForm,
+                        amount: parseFloat(e.target.value),
+                      })
+                    }
+                    min="0"
+                    step="0.01"
+                    placeholder="أدخل المبلغ"
+                    className="form-input"
+                  />
+                </div>
+                <div className="form-group">
+                  <label>العملة *</label>
+                  <select
+                    value={paymentForm.currency}
+                    onChange={(e) =>
+                      setPaymentForm({
+                        ...paymentForm,
+                        currency: e.target.value as Currency,
+                      })
+                    }
+                    className="form-input"
+                  >
+                    {CURRENCY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="form-group">
@@ -1345,7 +1364,7 @@ export function Payments() {
               )}
 
               {paymentForm.type === "check" && (
-                <div className="form-row form-row-triple">
+                <div className="form-row">
                   <div className="form-group">
                     <label>تاريخ الشيك *</label>
                     <input
@@ -1359,25 +1378,6 @@ export function Payments() {
                       }
                       className="form-input"
                     />
-                  </div>
-                  <div className="form-group">
-                    <label>العملة *</label>
-                    <select
-                      value={paymentForm.currency}
-                      onChange={(e) =>
-                        setPaymentForm({
-                          ...paymentForm,
-                          currency: e.target.value as Currency,
-                        })
-                      }
-                      className="form-input"
-                    >
-                      {CURRENCY_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
                   </div>
                   <div className="form-group">
                     <label>الاسم على الشيك</label>
@@ -1525,22 +1525,45 @@ export function Payments() {
                 </div>
               </div>
 
-              <div className="form-group">
-                <label>المبلغ *</label>
-                <input
-                  type="number"
-                  value={paymentForm.amount}
-                  onChange={(e) =>
-                    setPaymentForm({
-                      ...paymentForm,
-                      amount: parseFloat(e.target.value),
-                    })
-                  }
-                  min="0"
-                  step="0.01"
-                  placeholder="أدخل المبلغ"
-                  className="form-input"
-                />
+              {/* Money is taken and paid in dollars too, not only by
+                  cheque, so the currency belongs beside every amount. */}
+              <div className="form-row">
+                <div className="form-group">
+                  <label>المبلغ *</label>
+                  <input
+                    type="number"
+                    value={paymentForm.amount}
+                    onChange={(e) =>
+                      setPaymentForm({
+                        ...paymentForm,
+                        amount: parseFloat(e.target.value),
+                      })
+                    }
+                    min="0"
+                    step="0.01"
+                    placeholder="أدخل المبلغ"
+                    className="form-input"
+                  />
+                </div>
+                <div className="form-group">
+                  <label>العملة *</label>
+                  <select
+                    value={paymentForm.currency}
+                    onChange={(e) =>
+                      setPaymentForm({
+                        ...paymentForm,
+                        currency: e.target.value as Currency,
+                      })
+                    }
+                    className="form-input"
+                  >
+                    {CURRENCY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="form-group">
@@ -1592,7 +1615,7 @@ export function Payments() {
               )}
 
               {paymentForm.type === "check" && (
-                <div className="form-row form-row-triple">
+                <div className="form-row">
                   <div className="form-group">
                     <label>تاريخ الشيك *</label>
                     <input
@@ -1606,25 +1629,6 @@ export function Payments() {
                       }
                       className="form-input"
                     />
-                  </div>
-                  <div className="form-group">
-                    <label>العملة *</label>
-                    <select
-                      value={paymentForm.currency}
-                      onChange={(e) =>
-                        setPaymentForm({
-                          ...paymentForm,
-                          currency: e.target.value as Currency,
-                        })
-                      }
-                      className="form-input"
-                    >
-                      {CURRENCY_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
                   </div>
                   <div className="form-group">
                     <label>الاسم على الشيك</label>
