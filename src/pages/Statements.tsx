@@ -36,7 +36,9 @@ import { subscribeAll } from "../utils/live";
 import { formatItemDate, getItemDateIso } from "../utils/itemDate";
 import { matchesSearch } from "../utils/search";
 import {
+  CURRENCIES,
   Currency,
+  DEFAULT_CURRENCY,
   formatMoney,
   formatTotalsByCurrency,
   isShekel,
@@ -120,9 +122,9 @@ interface CustomerStatement {
   totalPayments: number;
   totalChecks: number;
   currentBalance: number;
-  /** Payments and pending cheques in a currency other than the shekel.
-      They are deliberately outside currentBalance — see the totals above. */
-  foreignRows: Array<{ amount: number; currency?: Currency }>;
+  /** One balance per non-shekel currency, computed exactly like
+      currentBalance. Nothing is converted, so they stay separate. */
+  foreignBalances: Array<{ currency: Currency; balance: number }>;
   lastActivity: string;
 }
 
@@ -397,13 +399,31 @@ export function Statements() {
       const totalChecks = pendingChecks
         .filter((check) => isShekel(check.currency))
         .reduce((sum, check) => sum + check.amount, 0);
-      const foreignRows = [
-        ...customerPayments.filter((p) => !isShekel(p.currency)),
-        ...pendingChecks.filter((c) => !isShekel(c.currency)),
-      ];
-
       // Calculate current balance
       const currentBalance = totalOrders + totalChecks - totalPayments;
+
+      // The same formula, once per other currency. It must be the SAME
+      // formula: every cheque also has a mirror row in payments, so a
+      // pending cheque is added here and subtracted there and nets to
+      // zero — which is what the shekel balance above relies on. Simply
+      // listing foreign payments AND foreign pending cheques side by side
+      // counted each pending foreign cheque twice ($1,350 of cheques read
+      // as $4,050). Orders are priced in shekels, so a foreign balance has
+      // no orders term.
+      const foreignBalances = CURRENCIES.filter(
+        (currency) => currency !== DEFAULT_CURRENCY
+      )
+        .map((currency) => ({
+          currency,
+          balance:
+            pendingChecks
+              .filter((c) => normalizeCurrency(c.currency) === currency)
+              .reduce((sum, c) => sum + c.amount, 0) -
+            customerPayments
+              .filter((p) => normalizeCurrency(p.currency) === currency)
+              .reduce((sum, p) => sum + p.amount, 0),
+        }))
+        .filter((entry) => entry.balance !== 0);
 
       // Get last activity date
       const allDates = [
@@ -446,7 +466,7 @@ export function Statements() {
         totalPayments,
         totalChecks,
         currentBalance,
-        foreignRows,
+        foreignBalances,
         lastActivity: lastActivity.toISOString(),
       };
     });
@@ -722,16 +742,17 @@ export function Statements() {
                     )}</span>
                     <span class="summary-label">الرصيد الحالي</span>
                   </div>
-                  ${
-                    statement.foreignRows.length > 0
-                      ? `<div class="summary-item">
-                    <span class="summary-value">${formatTotalsByCurrency(
-                      statement.foreignRows
+                  ${statement.foreignBalances
+                    .map(
+                      ({ currency, balance }) => `<div class="summary-item">
+                    <span class="summary-value">${formatMoney(
+                      balance,
+                      currency
                     )}</span>
-                    <span class="summary-label">مبالغ بعملات أخرى (خارج الرصيد)</span>
+                    <span class="summary-label">الرصيد بال${currency}</span>
                   </div>`
-                      : ""
-                  }
+                    )
+                    .join("")}
                 </div>
                 
                 ${
@@ -1301,12 +1322,11 @@ export function Statements() {
                       }`}
                     >
                       {formatCurrency(statement.currentBalance)}
-                      {statement.foreignRows.length > 0 && (
-                        <small className="balance-foreign">
-                          + {formatTotalsByCurrency(statement.foreignRows)} خارج
-                          الرصيد
+                      {statement.foreignBalances.map(({ currency, balance }) => (
+                        <small className="balance-foreign" key={currency}>
+                          الرصيد بال{currency}: {formatMoney(balance, currency)}
                         </small>
-                      )}
+                      ))}
                     </div>
                   </td>
                   <td>
