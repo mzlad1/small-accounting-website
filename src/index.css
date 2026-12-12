@@ -1334,3 +1334,20 @@ select.fx-control {
     margin-inline-start: 0;
   }
 }
+
+/* Marks a customer record that is a funded مشروع rather than an ordinary
+   عميل. Lives in index.css because it appears on several pages. */
+.account-kind-chip {
+  display: inline-block;
+  margin-inline-start: 0.45rem;
+  padding: 0.08rem 0.4rem;
+  border: 1px solid var(--accent, #bc5727);
+  border-radius: 4px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--accent, #bc5727) !important;
+  background: var(--accent-soft, #f6e7dc);
+  vertical-align: middle;
+  white-space: nowrap;
+}

@@ -35,6 +35,14 @@ import { db } from "../config/firebase";
 import { subscribeAll } from "../utils/live";
 import { matchesSearch } from "../utils/search";
 import { Currency, isShekel, normalizeCurrency } from "../utils/currency";
+import {
+  ACCOUNT_KIND_OPTIONS,
+  AccountKind,
+  DEFAULT_ACCOUNT_KIND,
+  isProject,
+  normalizeAccountKind,
+  termsFor,
+} from "../utils/accountKind";
 import { Pagination } from "../components/Pagination";
 import {
   FiltersBar,
@@ -51,6 +59,8 @@ interface Customer {
   name: string;
   phone: string;
   notes: string;
+  /** "customer" (default) or "project" — see utils/accountKind. */
+  kind?: AccountKind;
   numberOfOrders: number;
   currentBalance: number;
   lastActivity: string;
@@ -115,6 +125,7 @@ export function Customers() {
     name: "",
     phone: "",
     notes: "",
+    kind: DEFAULT_ACCOUNT_KIND as AccountKind,
   });
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
@@ -371,6 +382,7 @@ export function Customers() {
         name: customerData.name,
         phone: customerData.phone,
         notes: customerData.notes || "",
+        kind: normalizeAccountKind(customerData.kind),
         numberOfOrders,
         currentBalance,
         lastActivity: lastActivity.toISOString(),
@@ -399,7 +411,12 @@ export function Customers() {
 
       // Stay open for the next entry: reset the form, confirm inline,
       // and put the cursor back in the first field.
-      setFormData({ name: "", phone: "", notes: "" });
+      setFormData({
+      name: "",
+      phone: "",
+      notes: "",
+      kind: DEFAULT_ACCOUNT_KIND,
+    });
       setAddSuccess(true);
       focusFirstField();
       setTimeout(() => setAddSuccess(false), 2500);
@@ -418,6 +435,7 @@ export function Customers() {
         name: formData.name,
         phone: formData.phone,
         notes: formData.notes,
+        kind: formData.kind,
       });
 
       // Update cache
@@ -426,11 +444,17 @@ export function Customers() {
         name: formData.name,
         phone: formData.phone,
         notes: formData.notes,
+        kind: formData.kind,
       };
 
       setShowEditModal(false);
       setSelectedCustomer(null);
-      setFormData({ name: "", phone: "", notes: "" });
+      setFormData({
+      name: "",
+      phone: "",
+      notes: "",
+      kind: DEFAULT_ACCOUNT_KIND,
+    });
     } catch (error) {
       console.error("Error updating customer:", error);
     }
@@ -507,6 +531,7 @@ export function Customers() {
       name: customer.name,
       phone: customer.phone,
       notes: customer.notes,
+      kind: normalizeAccountKind(customer.kind),
     });
     setShowEditModal(true);
   };
@@ -831,6 +856,9 @@ export function Customers() {
             >
               <div className="cst-tab" title={customer.name}>
                 {customer.name}
+                {isProject(customer.kind) && (
+                  <span className="account-kind-chip">مشروع</span>
+                )}
               </div>
 
               <div className="cst-lines">
@@ -842,7 +870,9 @@ export function Customers() {
                   </span>
                 </div>
                 <div className="cst-line">
-                  <span className="cst-line-label">عدد الطلبات</span>
+                  <span className="cst-line-label">
+                    {termsFor(customer.kind).ordersCount}
+                  </span>
                   <span className="cst-dots" />
                   <span className="cst-line-val">
                     {customer.numberOfOrders}
@@ -944,6 +974,33 @@ export function Customers() {
                 </div>
               )}
               <div className="form-group">
+                <label>نوع الحساب *</label>
+                {/* Only the wording of the two sides changes with this —
+                    the data and the arithmetic are identical. */}
+                <div className="account-kind-choice">
+                  {ACCOUNT_KIND_OPTIONS.map((option) => (
+                    <label
+                      key={option.value}
+                      className={`account-kind-option ${
+                        formData.kind === option.value ? "selected" : ""
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="account-kind-add"
+                        value={option.value}
+                        checked={formData.kind === option.value}
+                        onChange={() =>
+                          setFormData({ ...formData, kind: option.value })
+                        }
+                      />
+                      <span className="account-kind-label">{option.label}</span>
+                      <span className="account-kind-hint">{option.hint}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div className="form-group">
                 <label>اسم العميل *</label>
                 <input
                   type="text"
@@ -1013,6 +1070,33 @@ export function Customers() {
               </button>
             </div>
             <div className="modal-body">
+              <div className="form-group">
+                <label>نوع الحساب *</label>
+                {/* Only the wording of the two sides changes with this —
+                    the data and the arithmetic are identical. */}
+                <div className="account-kind-choice">
+                  {ACCOUNT_KIND_OPTIONS.map((option) => (
+                    <label
+                      key={option.value}
+                      className={`account-kind-option ${
+                        formData.kind === option.value ? "selected" : ""
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="account-kind-edit"
+                        value={option.value}
+                        checked={formData.kind === option.value}
+                        onChange={() =>
+                          setFormData({ ...formData, kind: option.value })
+                        }
+                      />
+                      <span className="account-kind-label">{option.label}</span>
+                      <span className="account-kind-hint">{option.hint}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
               <div className="form-group">
                 <label>اسم العميل *</label>
                 <input

@@ -1406,3 +1406,53 @@ svg.stat-icon {
     grid-template-columns: 1fr;
   }
 }
+
+/* Account kind: عميل or مشروع. Two cards rather than a select, because
+   the hint under each is what actually tells them apart. */
+.account-kind-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+
+.account-kind-option {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.6rem 0.7rem;
+  border: 1.5px solid var(--border, #e3d9c9);
+  border-radius: 8px;
+  cursor: pointer;
+  background: var(--bg-primary, #fffdf9);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.account-kind-option input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.account-kind-option.selected {
+  border-color: var(--accent, #bc5727);
+  background: var(--accent-soft, #f6e7dc);
+}
+
+.account-kind-label {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--text-primary, #2e2721);
+}
+
+.account-kind-hint {
+  font-size: 0.68rem;
+  line-height: 1.45;
+  color: var(--text-secondary, #6f6459);
+}
+
+@media (max-width: 560px) {
+  .account-kind-choice {
+    grid-template-columns: 1fr;
+  }
+}

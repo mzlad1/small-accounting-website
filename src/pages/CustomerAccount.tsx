@@ -47,6 +47,7 @@ import {
   SeriesInterval,
 } from "../utils/checkSeries";
 import { matchesSearch } from "../utils/search";
+import { AccountKind, isProject, termsFor } from "../utils/accountKind";
 import {
   CURRENCY_OPTIONS,
   Currency,
@@ -72,6 +73,7 @@ interface Customer {
   name: string;
   phone: string;
   notes: string;
+  kind?: AccountKind;
   numberOfOrders: number;
   currentBalance: number;
   lastActivity: string;
@@ -140,6 +142,9 @@ export function CustomerAccount() {
   const [customerReceipts, setCustomerReceipts] = useState<any[]>([]);
   const [showReceiptDialog, setShowReceiptDialog] = useState(false);
   const [customer, setCustomer] = useState<Customer | null>(null);
+  // A funded project calls the two sides المصاريف/الوارد instead of
+  // الطلبات/المدفوعات. Only the words differ — see utils/accountKind.
+  const terms = termsFor(customer?.kind);
   const [orders, setOrders] = useState<Order[]>([]);
   const [orderItems, setOrderItems] = useState<{ [orderId: string]: any[] }>(
     {}
@@ -1311,7 +1316,7 @@ export function CustomerAccount() {
           <html dir="rtl" lang="ar">
           <head>
             <meta charset="UTF-8">
-            <title>المدفوعات - ${customer?.name}</title>
+            <title>${terms.payments} - ${customer?.name}</title>
             <style>
               body { font-family: Arial, sans-serif; margin: 20px; direction: rtl; }
               .header { text-align: center; margin-bottom: 30px; }
@@ -1325,7 +1330,7 @@ export function CustomerAccount() {
           </head>
           <body>
             <div class="header">
-              <h1>المدفوعات</h1>
+              <h1>${terms.payments}</h1>
             </div>
             <div class="customer-info">
               <p><strong>العميل:</strong> ${customer?.name}</p>
@@ -1372,10 +1377,10 @@ export function CustomerAccount() {
               </tbody>
             </table>
             <div class="summary">
-              <p><strong>إجمالي المدفوعات:</strong> ${formatTotalsByCurrency(
+              <p><strong>إجمالي ${terms.payments}:</strong> ${formatTotalsByCurrency(
                 filteredPaymentsForPrint
               )}</p>
-              <p><strong>عدد المدفوعات:</strong> ${
+              <p><strong>عدد ${terms.payments}:</strong> ${
                 filteredPaymentsForPrint.length
               }</p>
             </div>
@@ -1628,7 +1633,12 @@ export function CustomerAccount() {
             العودة
           </button>
           <div className="ca-customer-info">
-            <h1 className="ca-customer-name">{customer.name}</h1>
+            <h1 className="ca-customer-name">
+              {customer.name}
+              {isProject(customer.kind) && (
+                <span className="account-kind-chip">مشروع</span>
+              )}
+            </h1>
             <div className="ca-customer-details">
               <span className="ca-phone">{customer.phone}</span>
               {customer.notes && (
@@ -1651,14 +1661,14 @@ export function CustomerAccount() {
         <div className="ca-summary-card">
           <Package className="ca-summary-icon" />
           <div className="ca-summary-content">
-            <h3>إجمالي الطلبات</h3>
+            <h3>إجمالي {terms.orders}</h3>
             <p className="ca-summary-value">{orders.length}</p>
           </div>
         </div>
         <div className="ca-summary-card">
           <CreditCard className="ca-summary-icon" />
           <div className="ca-summary-content">
-            <h3>إجمالي المدفوعات</h3>
+            <h3>إجمالي {terms.payments}</h3>
             <p className="ca-summary-value">
               {formatTotalsByCurrency(payments)}
             </p>
@@ -1707,14 +1717,14 @@ export function CustomerAccount() {
             onClick={() => setActiveTab("orders")}
           >
             <Package className="ca-tab-icon" />
-            الطلبات
+            {terms.orders}
           </button>
           <button
             className={`ca-tab-btn ${activeTab === "payments" ? "active" : ""}`}
             onClick={() => setActiveTab("payments")}
           >
             <CreditCard className="ca-tab-icon" />
-            المدفوعات
+            {terms.payments}
           </button>
           <button
             className={`ca-tab-btn ${activeTab === "checks" ? "active" : ""}`}
@@ -1749,7 +1759,7 @@ export function CustomerAccount() {
           {activeTab === "orders" && (
             <div className="orders-tab">
               <div className="ca-tab-header">
-                <h2>الطلبات</h2>
+                <h2>{terms.orders}</h2>
                 <div className="ca-tab-actions">
                   <button
                     className={`ca-sort-btn ${
@@ -1770,7 +1780,7 @@ export function CustomerAccount() {
                     onClick={() => openAddModal("order")}
                   >
                     <Plus className="ca-btn-icon" />
-                    إضافة طلب
+                    {terms.addOrder}
                   </button>
                 </div>
               </div>
@@ -1943,7 +1953,7 @@ export function CustomerAccount() {
           {activeTab === "payments" && (
             <div className="payments-tab">
               <div className="ca-tab-header">
-                <h2>المدفوعات</h2>
+                <h2>{terms.payments}</h2>
                 <div className="ca-tab-actions">
                   <button className="ca-export-btn" onClick={printPayments}>
                     <Printer className="ca-btn-icon" />
@@ -1954,7 +1964,7 @@ export function CustomerAccount() {
                     onClick={() => openAddModal("payment")}
                   >
                     <Plus className="ca-btn-icon" />
-                    إضافة دفعة
+                    {terms.addPayment}
                   </button>
                 </div>
               </div>
@@ -2506,8 +2516,8 @@ export function CustomerAccount() {
           <div className="ca-modal" ref={addModalRef}>
             <div className="ca-modal-header">
               <h3>
-                {modalType === "order" && "إضافة طلب جديد"}
-                {modalType === "payment" && "إضافة دفعة جديدة"}
+                {modalType === "order" && terms.addOrder}
+                {modalType === "payment" && terms.addPayment}
                 {modalType === "check" && "إضافة شيك جديد"}
               </h3>
               <button

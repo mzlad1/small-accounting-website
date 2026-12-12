@@ -36,6 +36,11 @@ import { subscribeAll } from "../utils/live";
 import { formatItemDate, getItemDateIso } from "../utils/itemDate";
 import { matchesSearch } from "../utils/search";
 import {
+  AccountKind,
+  normalizeAccountKind,
+  termsFor,
+} from "../utils/accountKind";
+import {
   CURRENCIES,
   Currency,
   DEFAULT_CURRENCY,
@@ -58,6 +63,7 @@ interface Customer {
   name: string;
   phone: string;
   notes?: string;
+  kind?: AccountKind;
 }
 
 interface Order {
@@ -215,6 +221,7 @@ export function Statements() {
         name: data.name,
         phone: data.phone,
         notes: data.notes,
+        kind: normalizeAccountKind(data.kind),
       });
     });
     setCustomers(customersData);
@@ -722,13 +729,17 @@ export function Statements() {
                     <span class="summary-value">${formatCurrency(
                       statement.totalOrders
                     )}</span>
-                    <span class="summary-label">إجمالي الطلبات</span>
+                    <span class="summary-label">إجمالي ${
+                      termsFor(statement.customer.kind).orders
+                    }</span>
                   </div>
                   <div class="summary-item">
                     <span class="summary-value">${formatTotalsByCurrency(
                       statement.payments
                     )}</span>
-                    <span class="summary-label">إجمالي المدفوعات</span>
+                    <span class="summary-label">إجمالي ${
+                      termsFor(statement.customer.kind).payments
+                    }</span>
                   </div>
                   <div class="summary-item">
                     <span class="summary-value">${formatTotalsByCurrency(
@@ -758,7 +769,9 @@ export function Statements() {
                 ${
                   statement.orders.length > 0
                     ? `
-                  <div class="section-header">الطلبات (${
+                  <div class="section-header">${
+                    termsFor(statement.customer.kind).orders
+                  } (${
                     statement.orders.length
                   })</div>
                   ${statement.orders
@@ -835,7 +848,9 @@ export function Statements() {
                 ${
                   statement.payments.length > 0
                     ? `
-                  <div class="section-header">المدفوعات (${
+                  <div class="section-header">${
+                    termsFor(statement.customer.kind).payments
+                  } (${
                     statement.payments.length
                   })</div>
                   <table>
@@ -1371,7 +1386,8 @@ export function Statements() {
                         <div className="details-section">
                           <h4>
                             <Package className="section-icon" />
-                            الطلبات ({statement.orders.length})
+                            {termsFor(statement.customer.kind).orders} (
+                            {statement.orders.length})
                           </h4>
                           {statement.orders.length > 0 ? (
                             <div className="orders-table">
@@ -1498,7 +1514,8 @@ export function Statements() {
                         <div className="details-section">
                           <h4>
                             <CreditCard className="section-icon" />
-                            المدفوعات ({statement.payments.length})
+                            {termsFor(statement.customer.kind).payments} (
+                            {statement.payments.length})
                           </h4>
                           {statement.payments.length > 0 ? (
                             <div className="payments-table">
