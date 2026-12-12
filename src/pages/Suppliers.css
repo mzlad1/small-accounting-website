@@ -1126,3 +1126,20 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* A supplier's value is one figure per currency its lines use. */
+.spl-total-part {
+  display: block;
+  white-space: nowrap;
+}
+
+.spl-total-part + .spl-total-part {
+  font-size: 0.92em;
+  opacity: 0.85;
+}
+
+.suppliers-summary-multi + .suppliers-summary-multi {
+  font-size: 0.95em;
+  opacity: 0.85;
+  margin-top: 0.15rem;
+}

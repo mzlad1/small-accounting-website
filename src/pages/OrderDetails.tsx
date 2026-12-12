@@ -56,6 +56,15 @@ import {
 
 import "./OrderDetails.css";
 import { useSubmitGuard } from "../utils/submitGuard";
+import {
+  CURRENCY_OPTIONS,
+  Currency,
+  DEFAULT_CURRENCY,
+  formatMoney,
+  formatTotalsByCurrency,
+  normalizeCurrency,
+  orderItemsByCurrency,
+} from "../utils/currency";
 
 interface Customer {
   id: string;
@@ -83,6 +92,8 @@ interface OrderItem {
   unit: string;
   itemDate?: string;
   unitPrice: number;
+  /** Each line holds its own currency; one order may mix them. */
+  currency?: Currency;
   total: number;
   notes?: string;
   supplierId?: string;
@@ -121,6 +132,7 @@ export function OrderDetails() {
     unit: "",
     itemDate: "",
     unitPrice: "0",
+    currency: DEFAULT_CURRENCY as Currency,
     notes: "",
     supplierId: "",
     supplierName: "",
@@ -306,6 +318,7 @@ export function OrderDetails() {
         unit: "",
         itemDate: "",
         unitPrice: "0",
+        currency: itemForm.currency,
         notes: "",
         supplierId: "",
         supplierName: "",
@@ -363,6 +376,7 @@ export function OrderDetails() {
         unit: "",
         itemDate: "",
         unitPrice: "0",
+        currency: itemForm.currency,
         notes: "",
         supplierId: "",
         supplierName: "",
@@ -407,7 +421,9 @@ export function OrderDetails() {
     try {
       const printWindow = window.open("", "_blank");
       if (printWindow) {
-        const orderTotal = calculateOrderTotal();
+        const orderTotal = formatTotalsByCurrency(
+          items.map((i) => ({ amount: i.total, currency: i.currency }))
+        );
 
         printWindow.document.write(`
           <!DOCTYPE html>
@@ -470,8 +486,8 @@ export function OrderDetails() {
                     <td>${item.type}</td>
                     <td>${item.quantity}</td>
                     <td>${formatItemDate(item)}</td>
-                    <td>${formatCurrency(item.unitPrice)}</td>
-                    <td>${formatCurrency(item.total)}</td>
+                    <td>${formatMoney(item.unitPrice, item.currency)}</td>
+                    <td>${formatMoney(item.total, item.currency)}</td>
                     <td>${item.notes || "-"}</td>
                   </tr>
                 `
@@ -480,9 +496,7 @@ export function OrderDetails() {
               </tbody>
             </table>
             <div class="total">
-              <p><strong>إجمالي الطلب: ${formatCurrency(
-                orderTotal
-              )}</strong></p>
+              <p><strong>إجمالي الطلب: ${orderTotal}</strong></p>
             </div>
             <div style="margin-top: 30px; text-align: center; color: #666;">
               <p>تم طباعة هذا التقرير في: ${new Date().toLocaleDateString(
@@ -510,6 +524,7 @@ export function OrderDetails() {
       unit: item.unit,
       itemDate: getItemDateIso(item),
       unitPrice: String(item.unitPrice),
+      currency: normalizeCurrency(item.currency),
       notes: item.notes || "",
       supplierId: item.supplierId || "",
       supplierName: item.supplierName || "",
@@ -627,20 +642,14 @@ export function OrderDetails() {
     }
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-IL", {
-      style: "currency",
-      currency: "ILS",
-    }).format(amount);
-  };
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString("en-GB");
   };
 
-  const calculateOrderTotal = () => {
-    return items.reduce((sum, item) => sum + item.total, 0);
-  };
+  // An order's value is one figure per currency its lines use. Nothing is
+  // converted, so these never collapse into a single number.
+  const orderTotals = () => orderItemsByCurrency(items);
 
   const getUniqueTypes = () => {
     const types = items.map((item) => item.type);
@@ -786,7 +795,7 @@ export function OrderDetails() {
   }
 
   const filteredItems = getFilteredAndSortedItems();
-  const orderTotal = calculateOrderTotal();
+  const totalsByCurrency = orderTotals();
 
   return (
     <div className="od-order-details-container">
@@ -846,7 +855,13 @@ export function OrderDetails() {
           </div>
           <div className="od-detail-item">
             <label>إجمالي الطلب:</label>
-            <span className="od-order-total">{formatCurrency(orderTotal)}</span>
+            <span className="od-order-total">
+              {totalsByCurrency.map(({ currency, total }) => (
+                <span className="od-total-part" key={currency}>
+                  {formatMoney(total, currency)}
+                </span>
+              ))}
+            </span>
           </div>
           <div className="od-detail-item">
             <label>عدد العناصر:</label>
@@ -953,12 +968,12 @@ export function OrderDetails() {
                     </td>
                     <td>
                       <div className="od-item-unit-price">
-                        {formatCurrency(item.unitPrice)}
+                        {formatMoney(item.unitPrice, item.currency)}
                       </div>
                     </td>
                     <td>
                       <div className="od-item-total">
-                        {formatCurrency(item.total)}
+                        {formatMoney(item.total, item.currency)}
                       </div>
                     </td>
                     <td>
@@ -1022,7 +1037,13 @@ export function OrderDetails() {
           </div>
           <div className="od-summary-item total">
             <span>إجمالي الطلب:</span>
-            <span>{formatCurrency(orderTotal)}</span>
+            <span>
+              {totalsByCurrency.map(({ currency, total }) => (
+                <span className="od-total-part" key={currency}>
+                  {formatMoney(total, currency)}
+                </span>
+              ))}
+            </span>
           </div>
         </div>
       </div>
@@ -1132,7 +1153,7 @@ export function OrderDetails() {
                 </div>
               </div>
 
-              <div className="od-form-row">
+              <div className="od-form-row od-form-row-triple">
                 <div className="od-form-group">
                   <label>الكمية *</label>
                   <input
@@ -1163,6 +1184,25 @@ export function OrderDetails() {
                     }}
                     className="od-form-input"
                   />
+                </div>
+                <div className="od-form-group">
+                  <label>العملة *</label>
+                  <select
+                    value={itemForm.currency}
+                    onChange={(e) =>
+                      setItemForm({
+                        ...itemForm,
+                        currency: e.target.value as Currency,
+                      })
+                    }
+                    className="od-form-input"
+                  >
+                    {CURRENCY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
@@ -1228,7 +1268,10 @@ export function OrderDetails() {
                 <div className="od-total-preview">
                   <span>الإجمالي:</span>
                   <span className="od-total-amount">
-                    {formatCurrency(formQuantity * formUnitPrice)}
+                    {formatMoney(
+                      formQuantity * formUnitPrice,
+                      itemForm.currency
+                    )}
                   </span>
                 </div>
               )}
@@ -1277,6 +1320,7 @@ export function OrderDetails() {
                     unit: "",
                     itemDate: "",
                     unitPrice: "0",
+                    currency: itemForm.currency,
                     notes: "",
                     supplierId: "",
                     supplierName: "",
@@ -1375,7 +1419,7 @@ export function OrderDetails() {
                 </div>
               </div>
 
-              <div className="od-form-row">
+              <div className="od-form-row od-form-row-triple">
                 <div className="od-form-group">
                   <label>الكمية *</label>
                   <input
@@ -1406,6 +1450,25 @@ export function OrderDetails() {
                     }}
                     className="od-form-input"
                   />
+                </div>
+                <div className="od-form-group">
+                  <label>العملة *</label>
+                  <select
+                    value={itemForm.currency}
+                    onChange={(e) =>
+                      setItemForm({
+                        ...itemForm,
+                        currency: e.target.value as Currency,
+                      })
+                    }
+                    className="od-form-input"
+                  >
+                    {CURRENCY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
@@ -1499,7 +1562,10 @@ export function OrderDetails() {
                 <div className="od-total-preview">
                   <span>الإجمالي:</span>
                   <span className="od-total-amount">
-                    {formatCurrency(formQuantity * formUnitPrice)}
+                    {formatMoney(
+                      formQuantity * formUnitPrice,
+                      itemForm.currency
+                    )}
                   </span>
                 </div>
               )}
@@ -1516,6 +1582,7 @@ export function OrderDetails() {
                     unit: "",
                     itemDate: "",
                     unitPrice: "0",
+                    currency: itemForm.currency,
                     notes: "",
                     supplierId: "",
                     supplierName: "",

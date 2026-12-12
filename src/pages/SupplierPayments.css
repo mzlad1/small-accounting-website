@@ -1541,3 +1541,18 @@
   font-weight: 800;
   font-size: 1.12rem;
 }
+
+/* Several currency figures inside one summary card, and a supplier whose
+   position includes another currency. Nothing is ever converted. */
+.summary-amount-multi + .summary-amount-multi,
+.summary-amount + .summary-amount-multi {
+  font-size: 0.95em;
+  opacity: 0.85;
+  margin-top: 0.15rem;
+}
+
+.spy-bal-foreign {
+  display: block;
+  font-size: 0.85em;
+  opacity: 0.85;
+}

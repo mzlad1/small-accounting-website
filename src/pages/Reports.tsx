@@ -28,6 +28,7 @@ import {
 import { db } from "../config/firebase";
 import { fetchCacheFirst } from "../utils/cacheFirst";
 import { subscribeAll } from "../utils/live";
+import { DEFAULT_CURRENCY, orderItemsTotalIn } from "../utils/currency";
 import { FiltersBar, DateField } from "../components/Filters";
 import "./Reports.css";
 
@@ -175,10 +176,11 @@ export function Reports() {
   }, []);
 
   // Helper function to calculate order totals from order items
-  const calculateOrderTotal = (orderId: string) => {
-    const items = orderItems[orderId] || [];
-    return items.reduce((sum, item) => sum + (item.total || 0), 0);
-  };
+  // Every figure on this page is a shekel figure, so this is the shekel
+  // part of an order. Order lines in another currency are left out rather
+  // than added in at face value — they are never converted.
+  const calculateOrderTotal = (orderId: string) =>
+    orderItemsTotalIn(orderItems[orderId] || [], DEFAULT_CURRENCY);
 
   useEffect(() => {
     if (customers.length > 0 && orders.length > 0 && payments.length > 0) {

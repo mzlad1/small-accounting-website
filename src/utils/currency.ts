@@ -102,3 +102,29 @@ export function formatTotalsByCurrency(
     .map(({ currency, total }) => formatMoney(total, currency))
     .join(separator);
 }
+
+/**
+ * Order items carry their value in `total`, not `amount`, and each line
+ * holds its own currency — a single order can mix them — so an order's
+ * value is a split, never one number.
+ */
+export function orderItemsByCurrency(
+  items: Array<{ total?: number; currency?: unknown }>
+): Array<{ currency: Currency; total: number }> {
+  return sumByCurrency(
+    items.map((item) => ({
+      amount: Number(item.total) || 0,
+      currency: item.currency,
+    }))
+  );
+}
+
+/** The part of a set of order items that is in one given currency. */
+export function orderItemsTotalIn(
+  items: Array<{ total?: number; currency?: unknown }>,
+  currency: Currency
+): number {
+  return items
+    .filter((item) => normalizeCurrency(item.currency) === currency)
+    .reduce((sum, item) => sum + (Number(item.total) || 0), 0);
+}

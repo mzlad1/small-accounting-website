@@ -1468,3 +1468,13 @@ svg.stat-icon {
     grid-template-columns: 1fr;
   }
 }
+
+/* A customer holding amounts in another currency: shown beside the shekel
+   balance, never added into it. */
+.cst-bal-foreign {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--text-secondary, #6f6459);
+}

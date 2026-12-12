@@ -833,3 +833,10 @@
 .supplier-details-order-gone svg {
   flex-shrink: 0;
 }
+
+/* Several currency figures stacked inside one summary card. */
+.supplier-details-summary-multi + .supplier-details-summary-multi {
+  font-size: 0.95em;
+  opacity: 0.85;
+  margin-top: 0.15rem;
+}

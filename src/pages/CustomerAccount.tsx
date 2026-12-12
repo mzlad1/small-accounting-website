@@ -49,6 +49,7 @@ import {
 import { matchesSearch } from "../utils/search";
 import { AccountKind, isProject, termsFor } from "../utils/accountKind";
 import {
+  CURRENCIES,
   CURRENCY_OPTIONS,
   Currency,
   DEFAULT_CURRENCY,
@@ -56,6 +57,8 @@ import {
   formatTotalsByCurrency,
   isShekel,
   normalizeCurrency,
+  orderItemsByCurrency,
+  orderItemsTotalIn,
 } from "../utils/currency";
 import { Pagination } from "../components/Pagination";
 import {
@@ -904,18 +907,18 @@ export function CustomerAccount() {
     // Add orders (debits)
     ordersData.forEach((order) => {
       const items = orderItemsData[order.id] || [];
-      const orderTotal = items.reduce(
-        (sum, item) => sum + (item.total || 0),
-        0
-      );
-      entries.push({
-        id: `order-${order.id}`,
-        date: order.date,
-        type: "order",
-        description: `طلبية: ${order.title}`,
-        debit: orderTotal,
-        credit: 0,
-        runningBalance: 0, // Will be calculated after sorting
+      orderItemsByCurrency(items).forEach(({ currency, total }) => {
+        if (total === 0) return;
+        entries.push({
+          id: `order-${order.id}-${currency}`,
+          date: order.date,
+          type: "order",
+          description: `طلبية: ${order.title}`,
+          debit: total,
+          credit: 0,
+          currency,
+          runningBalance: 0, // Will be calculated after sorting
+        });
       });
     });
 
@@ -959,11 +962,12 @@ export function CustomerAccount() {
     // Now calculate running balance in chronological order
     let runningBalance = 0;
     entries.forEach((entry) => {
-      if (entry.type === "order") {
+      // The running balance is the SHEKEL balance. A line in another
+      // currency still shows its own amount but moves nothing here; that
+      // currency has its own balance on the card above.
+      if (entry.type === "order" && isShekel(entry.currency)) {
         runningBalance += entry.debit;
       } else if (entry.type === "payment" && isShekel(entry.currency)) {
-        // Orders are priced in shekels, so only a shekel payment settles
-        // one. A foreign payment still shows its own line and amount.
         runningBalance -= entry.credit;
       }
       // Pending checks don't affect the balance
@@ -1444,7 +1448,9 @@ export function CustomerAccount() {
                       <td>${formatDate(entry.date)}</td>
                       <td>${entry.description}</td>
                       <td class="${entry.debit > 0 ? "debit" : ""}">${
-                        entry.debit > 0 ? formatCurrency(entry.debit) : "-"
+                        entry.debit > 0
+                          ? formatCurrency(entry.debit, entry.currency)
+                          : "-"
                       }</td>
                       <td class="${entry.credit > 0 ? "credit" : ""}">${
                         entry.credit > 0
@@ -1476,11 +1482,23 @@ export function CustomerAccount() {
     }
   };
 
-  // Calculate real order totals from order items
-  const calculateOrderTotal = (orderId: string) => {
-    const items = orderItems[orderId] || [];
-    return items.reduce((sum, item) => sum + (item.total || 0), 0);
-  };
+  /** Every order line of this customer, flattened. */
+  const allOrderItems = () =>
+    orders.flatMap((order) => orderItems[order.id] || []);
+
+  /** The shekel part of an order — what the shekel balance and the sort
+   *  work with. Lines in other currencies have their own balance. */
+  const calculateOrderTotal = (orderId: string) =>
+    orderItemsTotalIn(orderItems[orderId] || [], DEFAULT_CURRENCY);
+
+  /** An order's full value: one figure per currency its lines use. */
+  const orderTotalText = (orderId: string) =>
+    formatTotalsByCurrency(
+      (orderItems[orderId] || []).map((item) => ({
+        amount: item.total,
+        currency: item.currency,
+      }))
+    );
 
   const calculateOrderNumberOfItems = (orderId: string) => {
     const items = orderItems[orderId] || [];
@@ -1491,17 +1509,27 @@ export function CustomerAccount() {
   // Formula: Total Orders - Total Payments
   // Positive = Customer owes us, Negative = We owe customer
   const calculateCurrentBalance = () => {
-    const totalOrders = orders.reduce(
-      (sum, order) => sum + calculateOrderTotal(order.id),
-      0
-    );
-    // Shekel payments only — see the ledger note above.
+    // Shekel only — see the ledger note above. Other currencies get the
+    // same formula with their own terms, below.
+    const totalOrders = orderItemsTotalIn(allOrderItems(), DEFAULT_CURRENCY);
     const totalPayments = payments
       .filter((payment) => isShekel(payment.currency))
       .reduce((sum, payment) => sum + payment.amount, 0);
 
     return totalOrders - totalPayments;
   };
+
+  const foreignBalances = () =>
+    CURRENCIES.filter((currency) => currency !== DEFAULT_CURRENCY)
+      .map((currency) => ({
+        currency,
+        balance:
+          orderItemsTotalIn(allOrderItems(), currency) -
+          payments
+            .filter((p) => normalizeCurrency(p.currency) === currency)
+            .reduce((sum, p) => sum + p.amount, 0),
+      }))
+      .filter((entry) => entry.balance !== 0);
 
   // Pagination helper functions
   const applyPagination = (
@@ -1685,15 +1713,11 @@ export function CustomerAccount() {
             >
               {formatCurrency(Math.abs(calculateCurrentBalance()))}
             </p>
-            {payments.some((p) => !isShekel(p.currency)) && (
-              <span className="ca-balance-foreign">
-                بالإضافة إلى{" "}
-                {formatTotalsByCurrency(
-                  payments.filter((p) => !isShekel(p.currency))
-                )}{" "}
-                مدفوعة بعملات أخرى، غير محتسبة في الرصيد
+            {foreignBalances().map(({ currency, balance }) => (
+              <span className="ca-balance-foreign" key={currency}>
+                الرصيد بال{currency}: {formatMoney(balance, currency)}
               </span>
-            )}
+            ))}
             <span className="ca-balance-status">
               {calculateCurrentBalance() > 0
                 ? "مدين لك"
@@ -1897,7 +1921,7 @@ export function CustomerAccount() {
                           </td>
                           <td>{calculateOrderNumberOfItems(order.id)}</td>
                           <td>
-                            {formatCurrency(calculateOrderTotal(order.id))}
+                            {orderTotalText(order.id)}
                           </td>
                           <td>
                             <div className="ca-action-buttons">
@@ -2464,7 +2488,7 @@ export function CustomerAccount() {
                           <td>{entry.description}</td>
                           <td className={entry.debit > 0 ? "debit" : ""}>
                             {entry.debit > 0
-                              ? formatCurrency(entry.debit)
+                              ? formatCurrency(entry.debit, entry.currency)
                               : "-"}
                           </td>
                           <td className={entry.credit > 0 ? "credit" : ""}>

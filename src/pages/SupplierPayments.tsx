@@ -32,6 +32,16 @@ import {
 import { db } from "../config/firebase";
 import { subscribeAll } from "../utils/live";
 import { matchesSearch } from "../utils/search";
+import {
+  CURRENCIES,
+  CURRENCY_OPTIONS,
+  Currency,
+  DEFAULT_CURRENCY,
+  formatMoney,
+  formatTotalsByCurrency,
+  normalizeCurrency,
+  sumByCurrency,
+} from "../utils/currency";
 import { Pagination } from "../components/Pagination";
 import {
   FiltersBar,
@@ -56,6 +66,7 @@ interface SupplierPayment {
   supplierId: string;
   supplierName: string;
   amount: number;
+  currency?: Currency;
   date: string;
   type: "cash" | "check" | "transfer";
   notes?: string;
@@ -68,8 +79,11 @@ interface SupplierPayment {
 interface SupplierBalance {
   supplierId: string;
   supplierName: string;
+  /** The SHEKEL parts — what the balance below and the sort compare. */
   totalOrdered: number;
   totalPaid: number;
+  /** One balance per other currency; never folded into the shekel one. */
+  foreignBalances: Array<{ currency: Currency; balance: number }>;
   balance: number;
   lastPaymentDate?: string;
   lastOrderDate?: string;
@@ -123,6 +137,7 @@ export function SupplierPayments() {
   const [paymentForm, setPaymentForm] = useState({
     supplierId: "",
     amount: "",
+    currency: DEFAULT_CURRENCY as Currency,
     date: new Date().toISOString().split("T")[0],
     type: "cash" as "cash" | "check" | "transfer",
     notes: "",
@@ -254,16 +269,23 @@ export function SupplierPayments() {
     try {
       // Order items tell us how much we owe suppliers
       const supplierTotals: {
-        [supplierId: string]: { totalOrdered: number; lastOrderDate?: string };
+        [supplierId: string]: {
+          ordered: Record<string, number>;
+          lastOrderDate?: string;
+        };
       } = {};
 
       orderItemsSnapshot.forEach((doc) => {
         const item = doc.data();
         if (item.supplierId) {
           if (!supplierTotals[item.supplierId]) {
-            supplierTotals[item.supplierId] = { totalOrdered: 0 };
+            supplierTotals[item.supplierId] = { ordered: {} };
           }
-          supplierTotals[item.supplierId].totalOrdered += item.total || 0;
+          // Order lines carry their own currency; nothing is converted, so
+          // a supplier's position is one figure per currency.
+          const cur = normalizeCurrency(item.currency);
+          const ordered = supplierTotals[item.supplierId].ordered;
+          ordered[cur] = (ordered[cur] || 0) + (item.total || 0);
 
           // Track last order date
           if (item.createdAt) {
@@ -280,13 +302,18 @@ export function SupplierPayments() {
 
       // Calculate payment totals
       const paymentTotals: {
-        [supplierId: string]: { totalPaid: number; lastPaymentDate?: string };
+        [supplierId: string]: {
+          paid: Record<string, number>;
+          lastPaymentDate?: string;
+        };
       } = {};
       paymentsData.forEach((payment) => {
         if (!paymentTotals[payment.supplierId]) {
-          paymentTotals[payment.supplierId] = { totalPaid: 0 };
+          paymentTotals[payment.supplierId] = { paid: {} };
         }
-        paymentTotals[payment.supplierId].totalPaid += payment.amount;
+        const cur = normalizeCurrency(payment.currency);
+        const paid = paymentTotals[payment.supplierId].paid;
+        paid[cur] = (paid[cur] || 0) + payment.amount;
 
         // Track last payment date
         const currentLast = paymentTotals[payment.supplierId].lastPaymentDate;
@@ -297,9 +324,19 @@ export function SupplierPayments() {
 
       // Create balance summary
       const balances: SupplierBalance[] = suppliersData.map((supplier) => {
-        const totalOrdered = supplierTotals[supplier.id]?.totalOrdered || 0;
-        const totalPaid = paymentTotals[supplier.id]?.totalPaid || 0;
+        const ordered = supplierTotals[supplier.id]?.ordered || {};
+        const paid = paymentTotals[supplier.id]?.paid || {};
+        const totalOrdered = ordered[DEFAULT_CURRENCY] || 0;
+        const totalPaid = paid[DEFAULT_CURRENCY] || 0;
         const balance = totalOrdered - totalPaid;
+        const foreignBalances = CURRENCIES.filter(
+          (currency) => currency !== DEFAULT_CURRENCY
+        )
+          .map((currency) => ({
+            currency,
+            balance: (ordered[currency] || 0) - (paid[currency] || 0),
+          }))
+          .filter((entry) => entry.balance !== 0);
 
         return {
           supplierId: supplier.id,
@@ -307,6 +344,7 @@ export function SupplierPayments() {
           totalOrdered,
           totalPaid,
           balance,
+          foreignBalances,
           lastPaymentDate: paymentTotals[supplier.id]?.lastPaymentDate,
           lastOrderDate: supplierTotals[supplier.id]?.lastOrderDate,
         };
@@ -548,6 +586,7 @@ export function SupplierPayments() {
         supplierId: paymentForm.supplierId,
         supplierName: supplier?.name || "",
         amount: parseFloat(paymentForm.amount),
+        currency: paymentForm.currency,
         date: paymentForm.date,
         type: paymentForm.type,
         notes: paymentForm.notes,
@@ -598,6 +637,7 @@ export function SupplierPayments() {
         supplierId: paymentForm.supplierId,
         supplierName: supplier?.name || "",
         amount: parseFloat(paymentForm.amount),
+        currency: paymentForm.currency,
         date: paymentForm.date,
         type: paymentForm.type,
         notes: paymentForm.notes,
@@ -629,7 +669,10 @@ export function SupplierPayments() {
   const handleDeletePayment = async (payment: SupplierPayment) => {
     if (
       !confirm(
-        `هل أنت متأكد من حذف دفعة ${payment.supplierName} بقيمة ${payment.amount} ₪؟`
+        `هل أنت متأكد من حذف دفعة ${payment.supplierName} بقيمة ${formatMoney(
+          payment.amount,
+          payment.currency
+        )}؟`
       )
     ) {
       return;
@@ -783,7 +826,7 @@ export function SupplierPayments() {
           <thead>
             <tr>
               <th style="width: 25%;">المورد</th>
-              <th style="width: 15%;">المبلغ (₪)</th>
+              <th style="width: 15%;">المبلغ</th>
               <th style="width: 15%;">التاريخ</th>
               <th style="width: 15%;">النوع</th>
               <th style="width: 30%;">الملاحظات</th>
@@ -795,7 +838,10 @@ export function SupplierPayments() {
                 (payment) => `
               <tr>
                 <td style="font-weight: bold;">${payment.supplierName}</td>
-                <td style="font-weight: bold; color: #000;">${payment.amount.toLocaleString()}</td>
+                <td style="font-weight: bold; color: #000;">${formatMoney(
+                  payment.amount,
+                  payment.currency
+                )}</td>
                 <td>${new Date(payment.date).toLocaleDateString("en-GB")}</td>
                 <td>${
                   payment.type === "cash"
@@ -989,14 +1035,22 @@ export function SupplierPayments() {
     group.total += payment.amount;
   });
 
-  const totalPayments = payments.reduce(
-    (sum, payment) => sum + payment.amount,
-    0
-  );
+  // The shekel total owed; other currencies are listed separately rather
+  // than summed into it.
   const totalBalance = supplierBalances.reduce(
     (sum, balance) => sum + balance.balance,
     0
   );
+
+  const outstandingByCurrency = () =>
+    sumByCurrency(
+      supplierBalances.flatMap((b) =>
+        b.foreignBalances.map((f) => ({
+          amount: f.balance,
+          currency: f.currency,
+        }))
+      )
+    ).filter(({ total }) => total !== 0);
 
   if (loading) {
     return (
@@ -1058,7 +1112,11 @@ export function SupplierPayments() {
           </div>
           <div className="summary-content">
             <h3>إجمالي المدفوعات</h3>
-            <p className="summary-amount">{totalPayments.toFixed(2)} ₪</p>
+            {sumByCurrency(allFilteredPayments).map(({ currency, total }) => (
+              <p className="summary-amount summary-amount-multi" key={currency}>
+                {formatMoney(total, currency)}
+              </p>
+            ))}
           </div>
         </div>
         <div className="summary-card">
@@ -1076,7 +1134,16 @@ export function SupplierPayments() {
           </div>
           <div className="summary-content">
             <h3>إجمالي المستحقات</h3>
-            <p className="summary-amount">{totalBalance.toFixed(2)} ₪</p>
+            <p className="summary-amount">
+              {formatMoney(totalBalance, DEFAULT_CURRENCY)}
+            </p>
+            {/* Amounts owed in another currency are never added into the
+                shekel figure above. */}
+            {outstandingByCurrency().map(({ currency, total }) => (
+              <p className="summary-amount summary-amount-multi" key={currency}>
+                {formatMoney(total, currency)}
+              </p>
+            ))}
           </div>
         </div>
       </div>
@@ -1130,14 +1197,17 @@ export function SupplierPayments() {
                         <span className="spy-line-label">إجمالي الطلبات</span>
                         <span className="spy-dots" />
                         <span className="spy-line-val">
-                          {balance.totalOrdered.toFixed(2)} ₪
+                          {formatMoney(
+                            balance.totalOrdered,
+                            DEFAULT_CURRENCY
+                          )}
                         </span>
                       </div>
                       <div className="spy-line">
                         <span className="spy-line-label">إجمالي المدفوع</span>
                         <span className="spy-dots" />
                         <span className="spy-line-val">
-                          {balance.totalPaid.toFixed(2)} ₪
+                          {formatMoney(balance.totalPaid, DEFAULT_CURRENCY)}
                         </span>
                       </div>
                       <div className="spy-line">
@@ -1175,7 +1245,12 @@ export function SupplierPayments() {
                             : ""
                         }`}
                       >
-                        {balance.balance.toFixed(2)} ₪
+                        {formatMoney(balance.balance, DEFAULT_CURRENCY)}
+                        {balance.foreignBalances.map((entry) => (
+                          <span className="spy-bal-foreign" key={entry.currency}>
+                            {formatMoney(entry.balance, entry.currency)}
+                          </span>
+                        ))}
                       </b>
                     </div>
                   </article>
@@ -1252,7 +1327,7 @@ export function SupplierPayments() {
                     <h4>{group.label}</h4>
                     <div className="spy-month-rule" />
                     <div className="spy-month-total">
-                      {group.total.toFixed(2)} ₪
+                      {formatTotalsByCurrency(group.items)}
                     </div>
                   </div>
 
@@ -1297,7 +1372,7 @@ export function SupplierPayments() {
                           </div>
 
                           <div className="spy-entry-amount">
-                            {payment.amount.toFixed(2)} ₪
+                            {formatMoney(payment.amount, payment.currency)}
                           </div>
 
                           <div className="spy-actions">
@@ -1421,6 +1496,25 @@ export function SupplierPayments() {
                   }
                   required
                 />
+              </div>
+
+              <div className="form-group">
+                <label>العملة *</label>
+                <select
+                  value={paymentForm.currency}
+                  onChange={(e) =>
+                    setPaymentForm({
+                      ...paymentForm,
+                      currency: e.target.value as Currency,
+                    })
+                  }
+                >
+                  {CURRENCY_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="form-group">
@@ -1583,6 +1677,25 @@ export function SupplierPayments() {
                   }
                   required
                 />
+              </div>
+
+              <div className="form-group">
+                <label>العملة *</label>
+                <select
+                  value={paymentForm.currency}
+                  onChange={(e) =>
+                    setPaymentForm({
+                      ...paymentForm,
+                      currency: e.target.value as Currency,
+                    })
+                  }
+                >
+                  {CURRENCY_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="form-group">

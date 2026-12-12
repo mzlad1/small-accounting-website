@@ -49,6 +49,16 @@ import {
 
 import "./Orders.css";
 import { useSubmitGuard } from "../utils/submitGuard";
+import {
+  CURRENCY_OPTIONS,
+  Currency,
+  DEFAULT_CURRENCY,
+  formatMoney,
+  formatTotalsByCurrency,
+  orderItemsByCurrency,
+  orderItemsTotalIn,
+  sumByCurrency,
+} from "../utils/currency";
 
 interface Customer {
   id: string;
@@ -64,7 +74,10 @@ interface Order {
   date: string;
   status: "pending" | "in-progress" | "completed" | "cancelled";
   numberOfItems: number; // This will be calculated from order items
-  total: number; // This will be calculated from order items
+  /** The SHEKEL part of the order — what sorting and filtering use. */
+  total: number;
+  /** The order's full value: one figure per currency its lines use. */
+  totalsByCurrency: Array<{ currency: Currency; total: number }>;
   notes?: string;
   createdAt: string;
 }
@@ -116,6 +129,7 @@ export function Orders() {
     unit: "",
     itemDate: "",
     unitPrice: 0,
+    currency: DEFAULT_CURRENCY as Currency,
     notes: "",
     supplierId: "",
     supplierName: "",
@@ -252,10 +266,10 @@ export function Orders() {
       const orderItems = orderItemsData.filter(
         (item) => item.orderId === doc.id
       );
-      const calculatedTotal = orderItems.reduce(
-        (sum, item) => sum + (item.total || 0),
-        0
-      );
+      // Lines carry their own currency, so an order's value is a split.
+      // `total` keeps the shekel part, which is what the sort compares.
+      const calculatedTotal = orderItemsTotalIn(orderItems, DEFAULT_CURRENCY);
+      const totalsByCurrency = orderItemsByCurrency(orderItems);
       const actualNumberOfItems = orderItems.length;
 
       ordersData.push({
@@ -263,6 +277,7 @@ export function Orders() {
         ...orderData,
         customerName,
         total: calculatedTotal, // Use calculated total instead of stored total
+        totalsByCurrency,
         numberOfItems: actualNumberOfItems, // Use actual count instead of stored count
       } as Order);
     });
@@ -679,6 +694,7 @@ export function Orders() {
       unit: "",
       itemDate: "",
       unitPrice: 0,
+      currency: DEFAULT_CURRENCY,
       notes: "",
       supplierId: "",
       supplierName: "",
@@ -731,6 +747,7 @@ export function Orders() {
         unit: "",
         itemDate: "",
         unitPrice: 0,
+        currency: elementForm.currency,
         notes: "",
         supplierId: "",
         supplierName: "",
@@ -837,7 +854,12 @@ export function Orders() {
                     <td><span class="status ${getStatusClass(
                       order.status
                     )}">${getStatusText(order.status)}</span></td>
-                    <td>${formatCurrency(order.total)}</td>
+                    <td>${formatTotalsByCurrency(
+                      order.totalsByCurrency.map((t) => ({
+                        amount: t.total,
+                        currency: t.currency,
+                      }))
+                    )}</td>
                     <td>${order.notes || "-"}</td>
                   </tr>
                 `
@@ -848,8 +870,13 @@ export function Orders() {
             <div class="summary">
               <h3>ملخص</h3>
               <p><strong>إجمالي الطلبات:</strong> ${filteredOrders.length}</p>
-              <p><strong>إجمالي المبالغ:</strong> ${formatCurrency(
-                filteredOrders.reduce((sum, o) => sum + o.total, 0)
+              <p><strong>إجمالي المبالغ:</strong> ${formatTotalsByCurrency(
+                filteredOrders.flatMap((o) =>
+                  o.totalsByCurrency.map((t) => ({
+                    amount: t.total,
+                    currency: t.currency,
+                  }))
+                )
               )}</p>
               <p><strong>طلبات معلقة:</strong> ${
                 filteredOrders.filter((o) => o.status === "pending").length
@@ -906,12 +933,17 @@ export function Orders() {
     }
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-IL", {
-      style: "currency",
-      currency: "ILS",
-    }).format(amount);
-  };
+  /** Every order's split, rolled up into one figure per currency. */
+  const ordersByCurrency = (list: Order[]) =>
+    sumByCurrency(
+      list.flatMap((order) =>
+        order.totalsByCurrency.map((t) => ({
+          amount: t.total,
+          currency: t.currency,
+        }))
+      )
+    );
+
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString("en-GB");
@@ -1009,11 +1041,11 @@ export function Orders() {
           <DollarSign className="stat-icon" />
           <div className="stat-content">
             <h3>إجمالي القيمة</h3>
-            <p className="stat-value">
-              {formatCurrency(
-                orders.reduce((sum, order) => sum + order.total, 0)
-              )}
-            </p>
+            {ordersByCurrency(orders).map(({ currency, total }) => (
+              <p className="stat-value stat-value-multi" key={currency}>
+                {formatMoney(total, currency)}
+              </p>
+            ))}
           </div>
         </div>
         <div className="stat-card">
@@ -1029,14 +1061,18 @@ export function Orders() {
           <Package className="stat-icon" />
           <div className="stat-content">
             <h3>متوسط قيمة الطلب</h3>
-            <p className="stat-value">
-              {orders.length > 0
-                ? formatCurrency(
-                    orders.reduce((sum, order) => sum + order.total, 0) /
-                      orders.length
-                  )
-                : formatCurrency(0)}
-            </p>
+            {/* Averaged within each currency, over the orders that
+                actually use it — never across currencies. */}
+            {ordersByCurrency(orders).map(({ currency, total }) => {
+              const count = orders.filter((o) =>
+                o.totalsByCurrency.some((t) => t.currency === currency)
+              ).length;
+              return (
+                <p className="stat-value stat-value-multi" key={currency}>
+                  {formatMoney(count > 0 ? total / count : 0, currency)}
+                </p>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -1142,10 +1178,18 @@ export function Orders() {
               <div className="ord-money">
                 <div className="ord-money-row ord-money-total">
                   <span>الإجمالي</span>
-                  <b className={order.total <= 0 ? "ord-undetermined" : ""}>
-                    {order.total > 0
-                      ? formatCurrency(order.total)
-                      : "لا توجد عناصر"}
+                  <b
+                    className={
+                      order.numberOfItems === 0 ? "ord-undetermined" : ""
+                    }
+                  >
+                    {order.numberOfItems === 0
+                      ? "لا توجد عناصر"
+                      : order.totalsByCurrency.map(({ currency, total }) => (
+                          <span className="ord-total-part" key={currency}>
+                            {formatMoney(total, currency)}
+                          </span>
+                        ))}
                   </b>
                 </div>
                 <div className="ord-money-row">
@@ -1653,6 +1697,25 @@ export function Orders() {
                     className="form-input"
                   />
                 </div>
+                <div className="form-group">
+                  <label>العملة *</label>
+                  <select
+                    value={elementForm.currency}
+                    onChange={(e) =>
+                      setElementForm({
+                        ...elementForm,
+                        currency: e.target.value as Currency,
+                      })
+                    }
+                    className="form-input"
+                  >
+                    {CURRENCY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="form-group">
@@ -1717,8 +1780,9 @@ export function Orders() {
                 <div className="total-preview">
                   <span>الإجمالي:</span>
                   <span className="total-amount">
-                    {formatCurrency(
-                      elementForm.quantity * elementForm.unitPrice
+                    {formatMoney(
+                      elementForm.quantity * elementForm.unitPrice,
+                      elementForm.currency
                     )}
                   </span>
                 </div>

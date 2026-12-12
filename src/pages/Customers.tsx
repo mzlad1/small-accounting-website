@@ -34,7 +34,15 @@ import {
 import { db } from "../config/firebase";
 import { subscribeAll } from "../utils/live";
 import { matchesSearch } from "../utils/search";
-import { Currency, isShekel, normalizeCurrency } from "../utils/currency";
+import {
+  CURRENCIES,
+  Currency,
+  DEFAULT_CURRENCY,
+  formatMoney,
+  isShekel,
+  normalizeCurrency,
+  orderItemsTotalIn,
+} from "../utils/currency";
 import {
   ACCOUNT_KIND_OPTIONS,
   AccountKind,
@@ -63,6 +71,8 @@ interface Customer {
   kind?: AccountKind;
   numberOfOrders: number;
   currentBalance: number;
+  /** One balance per non-shekel currency; never folded into the above. */
+  foreignBalances: Array<{ currency: Currency; balance: number }>;
   lastActivity: string;
   createdAt: string;
 }
@@ -350,21 +360,29 @@ export function Customers() {
       const numberOfOrders = customerOrders.length;
 
       // Calculate currentBalance using orderItemsData directly
-      const totalOrders = customerOrders.reduce((sum, order) => {
-        const items = orderItemsData[order.id] || [];
-        const orderTotal = items.reduce(
-          (itemSum, item) => itemSum + (item.total || 0),
-          0
-        );
-        return sum + orderTotal;
-      }, 0);
-      // Orders are priced in shekels, so only shekel payments reduce the
-      // balance. A cheque in another currency is shown on the cheques and
-      // payments pages in its own currency, never converted into this one.
+      // Order lines and payments each carry their own currency, and
+      // nothing is converted, so the balance below is the SHEKEL balance.
+      // Amounts in other currencies get their own balance beside it.
+      const customerItems = customerOrders.flatMap(
+        (order) => orderItemsData[order.id] || []
+      );
+      const totalOrders = orderItemsTotalIn(customerItems, DEFAULT_CURRENCY);
       const totalPayments = customerPayments
         .filter((payment) => isShekel(payment.currency))
         .reduce((sum, payment) => sum + payment.amount, 0);
       const currentBalance = totalOrders - totalPayments;
+      const foreignBalances = CURRENCIES.filter(
+        (currency) => currency !== DEFAULT_CURRENCY
+      )
+        .map((currency) => ({
+          currency,
+          balance:
+            orderItemsTotalIn(customerItems, currency) -
+            customerPayments
+              .filter((p) => normalizeCurrency(p.currency) === currency)
+              .reduce((sum, p) => sum + p.amount, 0),
+        }))
+        .filter((entry) => entry.balance !== 0);
 
       // Calculate lastActivity
       const allDates = [
@@ -384,6 +402,7 @@ export function Customers() {
         notes: customerData.notes || "",
         kind: normalizeAccountKind(customerData.kind),
         numberOfOrders,
+        foreignBalances,
         currentBalance,
         lastActivity: lastActivity.toISOString(),
         createdAt: customerData.createdAt || new Date().toISOString(),
@@ -406,6 +425,7 @@ export function Customers() {
         ...newCustomer,
         numberOfOrders: 0,
         currentBalance: 0,
+        foreignBalances: [],
         lastActivity: newCustomer.createdAt,
       };
 
@@ -900,6 +920,13 @@ export function Customers() {
                   <span className="balance-status">
                     {getBalanceText(customer.currentBalance)}
                   </span>
+                  {/* Amounts in another currency are never folded into the
+                      shekel balance, so they are named beside it. */}
+                  {customer.foreignBalances.map(({ currency, balance }) => (
+                    <span className="cst-bal-foreign" key={currency}>
+                      الرصيد بال{currency}: {formatMoney(balance, currency)}
+                    </span>
+                  ))}
                 </span>
               </div>
 

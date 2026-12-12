@@ -33,6 +33,13 @@ import { fetchCacheFirst, fetchDocsCacheFirst } from "../utils/cacheFirst";
 import { subscribeAll, subscribeDocs } from "../utils/live";
 import { formatItemDate, getItemDateIso } from "../utils/itemDate";
 import { matchesSearch } from "../utils/search";
+import {
+  Currency,
+  formatMoney,
+  formatTotalsByCurrency,
+  normalizeCurrency,
+  sumByCurrency,
+} from "../utils/currency";
 import { Pagination } from "../components/Pagination";
 import {
   FiltersBar,
@@ -70,6 +77,8 @@ interface SupplierElement {
   itemDate?: string;
   unitPrice: number;
   totalPrice: number;
+  /** The order line's own currency — nothing here is converted. */
+  currency?: Currency;
   orderDate: string;
   notes?: string;
 }
@@ -224,6 +233,7 @@ export function SupplierDetails() {
           itemDate: itemData.itemDate,
           unitPrice: itemData.unitPrice,
           totalPrice: itemData.total,
+          currency: normalizeCurrency(itemData.currency),
           orderDate: orderData?.date || itemData.createdAt,
           notes: itemData.notes,
         });
@@ -359,12 +369,6 @@ export function SupplierDetails() {
     );
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-IL", {
-      style: "currency",
-      currency: "ILS",
-    }).format(amount);
-  };
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString("en-GB");
@@ -447,8 +451,14 @@ export function SupplierDetails() {
                      <td>${element.elementType}</td>
                      <td>${element.quantity}</td>
                      <td>${formatItemDate(element)}</td>
-                     <td>${formatCurrency(element.unitPrice)}</td>
-                     <td>${formatCurrency(element.totalPrice)}</td>
+                     <td>${formatMoney(
+                       element.unitPrice,
+                       element.currency
+                     )}</td>
+                     <td>${formatMoney(
+                       element.totalPrice,
+                       element.currency
+                     )}</td>
                      <td>${element.notes || "-"}</td>
                    </tr>
                 `
@@ -459,15 +469,28 @@ export function SupplierDetails() {
             <div class="summary">
               <h3>ملخص</h3>
               <p><strong>إجمالي العناصر:</strong> ${filteredElements.length}</p>
-              <p><strong>إجمالي القيمة:</strong> ${formatCurrency(
-                filteredElements.reduce((sum, e) => sum + e.totalPrice, 0)
+              <p><strong>إجمالي القيمة:</strong> ${formatTotalsByCurrency(
+                filteredElements.map((e) => ({
+                  amount: e.totalPrice,
+                  currency: e.currency,
+                }))
               )}</p>
-              <p><strong>متوسط سعر العنصر:</strong> ${formatCurrency(
-                filteredElements.length > 0
-                  ? filteredElements.reduce((sum, e) => sum + e.totalPrice, 0) /
-                      filteredElements.length
-                  : 0
-              )}</p>
+              ${sumByCurrency(
+                filteredElements.map((e) => ({
+                  amount: e.totalPrice,
+                  currency: e.currency,
+                }))
+              )
+                .map(({ currency, total }) => {
+                  const count = filteredElements.filter(
+                    (e) => normalizeCurrency(e.currency) === currency
+                  ).length;
+                  return `<p><strong>متوسط سعر العنصر (${currency}):</strong> ${formatMoney(
+                    count > 0 ? total / count : 0,
+                    currency
+                  )}</p>`;
+                })
+                .join("")}
             </div>
           </body>
           </html>
@@ -601,11 +624,19 @@ export function SupplierDetails() {
             </div>
             <div className="supplier-details-summary-content">
               <h3>إجمالي القيمة</h3>
-              <p className="supplier-details-summary-number">
-                {formatCurrency(
-                  filteredElements.reduce((sum, e) => sum + e.totalPrice, 0)
-                )}
-              </p>
+              {sumByCurrency(
+                filteredElements.map((e) => ({
+                  amount: e.totalPrice,
+                  currency: e.currency,
+                }))
+              ).map(({ currency, total }) => (
+                <p
+                  className="supplier-details-summary-number supplier-details-summary-multi"
+                  key={currency}
+                >
+                  {formatMoney(total, currency)}
+                </p>
+              ))}
             </div>
           </div>
           <div className="supplier-details-summary-card">
@@ -614,16 +645,26 @@ export function SupplierDetails() {
             </div>
             <div className="supplier-details-summary-content">
               <h3>متوسط سعر العنصر</h3>
-              <p className="supplier-details-summary-number">
-                {formatCurrency(
-                  filteredElements.length > 0
-                    ? filteredElements.reduce(
-                        (sum, e) => sum + e.totalPrice,
-                        0
-                      ) / filteredElements.length
-                    : 0
-                )}
-              </p>
+              {/* Averaged within each currency, over the lines that use
+                  it — never across currencies. */}
+              {sumByCurrency(
+                filteredElements.map((e) => ({
+                  amount: e.totalPrice,
+                  currency: e.currency,
+                }))
+              ).map(({ currency, total }) => {
+                const count = filteredElements.filter(
+                  (e) => normalizeCurrency(e.currency) === currency
+                ).length;
+                return (
+                  <p
+                    className="supplier-details-summary-number supplier-details-summary-multi"
+                    key={currency}
+                  >
+                    {formatMoney(count > 0 ? total / count : 0, currency)}
+                  </p>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -841,12 +882,12 @@ export function SupplierDetails() {
                   </td>
                   <td>
                     <div className="supplier-details-unit-price">
-                      {formatCurrency(element.unitPrice)}
+                      {formatMoney(element.unitPrice, element.currency)}
                     </div>
                   </td>
                   <td>
                     <div className="supplier-details-total-price">
-                      {formatCurrency(element.totalPrice)}
+                      {formatMoney(element.totalPrice, element.currency)}
                     </div>
                   </td>
                   <td>

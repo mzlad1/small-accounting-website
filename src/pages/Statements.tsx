@@ -48,6 +48,7 @@ import {
   formatTotalsByCurrency,
   isShekel,
   normalizeCurrency,
+  orderItemsTotalIn,
 } from "../utils/currency";
 import { Pagination } from "../components/Pagination";
 import {
@@ -191,10 +192,19 @@ export function Statements() {
   }, []);
 
   // Helper function to calculate order totals from order items
-  const calculateOrderTotal = (orderId: string) => {
-    const items = orderItems[orderId] || [];
-    return items.reduce((sum, item) => sum + (item.total || 0), 0);
-  };
+  // An order's lines may each be in a different currency, so its value is
+  // shown as one figure per currency rather than a single number.
+  const orderTotalText = (orderId: string) =>
+    formatTotalsByCurrency(
+      (orderItems[orderId] || []).map((item) => ({
+        amount: item.total,
+        currency: item.currency,
+      }))
+    );
+
+  /** Every order of a customer, flattened — used for per-currency totals. */
+  const customerOrderItems = (orders: Order[]) =>
+    orders.flatMap((order) => orderItems[order.id] || []);
 
   useEffect(() => {
     // Generate statements if we have customers (even if no orders/payments yet)
@@ -390,10 +400,13 @@ export function Statements() {
       );
 
       // Calculate totals
-      const totalOrders = customerOrders.reduce(
-        (sum, order) => sum + calculateOrderTotal(order.id),
-        0
+      // Order lines carry their own currency now, so an order's value is
+      // a split. The balance below is the shekel figure, and each other
+      // currency gets the same formula with its own orders term.
+      const customerItems = customerOrders.flatMap(
+        (order) => orderItems[order.id] || []
       );
+      const totalOrders = orderItemsTotalIn(customerItems, DEFAULT_CURRENCY);
       // The balance is a shekel figure — orders are priced in shekels —
       // so only shekel rows move it. Foreign cheques and payments are
       // carried alongside it instead of being added in at face value.
@@ -423,6 +436,7 @@ export function Statements() {
         .map((currency) => ({
           currency,
           balance:
+            orderItemsTotalIn(customerItems, currency) +
             pendingChecks
               .filter((c) => normalizeCurrency(c.currency) === currency)
               .reduce((sum, c) => sum + c.amount, 0) -
@@ -726,8 +740,11 @@ export function Statements() {
                 
                 <div class="summary-grid">
                   <div class="summary-item">
-                    <span class="summary-value">${formatCurrency(
-                      statement.totalOrders
+                    <span class="summary-value">${formatTotalsByCurrency(
+                      customerOrderItems(statement.orders).map((i) => ({
+                        amount: i.total,
+                        currency: i.currency,
+                      }))
                     )}</span>
                     <span class="summary-label">إجمالي ${
                       termsFor(statement.customer.kind).orders
@@ -793,8 +810,8 @@ export function Statements() {
                         <span><strong>عدد الأصناف:</strong> ${
                           (orderItems[order.id] || []).length
                         }</span>
-                        <span><strong>الإجمالي:</strong> ${formatCurrency(
-                          calculateOrderTotal(order.id)
+                        <span><strong>الإجمالي:</strong> ${orderTotalText(
+                          order.id
                         )}</span>
                         ${
                           order.notes
@@ -1348,7 +1365,12 @@ export function Statements() {
                     <div className="orders-summary">
                       <span className="count">{statement.orders.length}</span>
                       <span className="total">
-                        {formatCurrency(statement.totalOrders)}
+                        {formatTotalsByCurrency(
+                          customerOrderItems(statement.orders).map((i) => ({
+                            amount: i.total,
+                            currency: i.currency,
+                          }))
+                        )}
                       </span>
                     </div>
                   </td>
@@ -1422,9 +1444,7 @@ export function Statements() {
                                           {(orderItems[order.id] || []).length}
                                         </td>
                                         <td>
-                                          {formatCurrency(
-                                            calculateOrderTotal(order.id)
-                                          )}
+                                          {orderTotalText(order.id)}
                                         </td>
                                         <td>{order.notes || "-"}</td>
                                         <td>

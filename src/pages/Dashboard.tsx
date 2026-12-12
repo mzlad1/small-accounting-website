@@ -34,9 +34,11 @@ import { db } from "../config/firebase";
 import { subscribeAll } from "../utils/live";
 import {
   Currency,
+  DEFAULT_CURRENCY,
   formatMoney,
   isShekel,
   normalizeCurrency,
+  orderItemsTotalIn,
 } from "../utils/currency";
 import "./Dashboard.css";
 
@@ -333,10 +335,11 @@ export function Dashboard() {
   };
 
   // Helper functions to calculate order totals from order items
-  const calculateOrderTotal = (orderId: string) => {
-    const items = orderItems[orderId] || [];
-    return items.reduce((sum, item) => sum + (item.total || 0), 0);
-  };
+  // The dashboard's headline figures are shekel figures, so this is the
+  // shekel part of an order. Lines in other currencies are excluded from
+  // these cards rather than added in at face value.
+  const calculateOrderTotal = (orderId: string) =>
+    orderItemsTotalIn(orderItems[orderId] || [], DEFAULT_CURRENCY);
 
   const calculateSummaryData = () => {
     const now = new Date();

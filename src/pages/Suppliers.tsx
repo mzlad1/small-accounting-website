@@ -37,6 +37,14 @@ import { db } from "../config/firebase";
 import { fetchCacheFirst } from "../utils/cacheFirst";
 import { subscribeAll } from "../utils/live";
 import { matchesSearch } from "../utils/search";
+import {
+  Currency,
+  DEFAULT_CURRENCY,
+  formatMoney,
+  formatTotalsByCurrency,
+  normalizeCurrency,
+  sumByCurrency,
+} from "../utils/currency";
 import { Pagination } from "../components/Pagination";
 import {
   FiltersBar,
@@ -56,7 +64,10 @@ interface Supplier {
   address?: string;
   notes?: string;
   totalElements: number;
+  /** The SHEKEL part — what the sort compares. */
   totalValue: number;
+  /** The full value: one figure per currency the supplier's lines use. */
+  valuesByCurrency: Array<{ currency: Currency; total: number }>;
   lastOrderDate?: string;
   createdAt: string;
   updatedAt?: string;
@@ -76,6 +87,7 @@ interface SupplierElement {
   unit: string;
   unitPrice: number;
   totalPrice: number;
+  currency?: Currency;
   orderDate: string;
   notes?: string;
 }
@@ -229,6 +241,7 @@ export function Suppliers() {
           unit: itemData.unit,
           unitPrice: itemData.unitPrice,
           totalPrice: itemData.total,
+          currency: normalizeCurrency(itemData.currency),
           orderDate: orderData?.date || itemData.createdAt,
           notes: itemData.notes,
         });
@@ -244,10 +257,18 @@ export function Suppliers() {
       );
 
       const totalElements = supplierElementsList.length;
-      const totalValue = supplierElementsList.reduce(
-        (sum, element) => sum + (element.totalPrice || 0),
-        0
+      // Lines carry their own currency and nothing is converted, so a
+      // supplier's value is a split. `totalValue` keeps the shekel part,
+      // which is what the column sort compares.
+      const valuesByCurrency = sumByCurrency(
+        supplierElementsList.map((element) => ({
+          amount: element.totalPrice || 0,
+          currency: element.currency,
+        }))
       );
+      const totalValue =
+        valuesByCurrency.find((v) => v.currency === DEFAULT_CURRENCY)?.total ||
+        0;
 
       const lastOrderDate =
         supplierElementsList.length > 0
@@ -262,6 +283,7 @@ export function Suppliers() {
         ...supplier,
         totalElements,
         totalValue,
+        valuesByCurrency,
         lastOrderDate,
       };
     });
@@ -341,6 +363,7 @@ export function Suppliers() {
         ...supplierForm,
         totalElements: 0,
         totalValue: 0,
+        valuesByCurrency: [],
         createdAt: new Date().toISOString(),
       };
 
@@ -490,12 +513,6 @@ export function Suppliers() {
     );
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-IL", {
-      style: "currency",
-      currency: "ILS",
-    }).format(amount);
-  };
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString("en-GB");
@@ -546,7 +563,12 @@ export function Suppliers() {
                     <td>${supplier.phone || "-"}</td>
                     <td>${supplier.email || "-"}</td>
                     <td>${supplier.totalElements || 0}</td>
-                    <td>${formatCurrency(supplier.totalValue || 0)}</td>
+                    <td>${formatTotalsByCurrency(
+                      (supplier.valuesByCurrency || []).map((v) => ({
+                        amount: v.total,
+                        currency: v.currency,
+                      }))
+                    )}</td>
                     <td>${
                       supplier.lastOrderDate
                         ? formatDate(supplier.lastOrderDate)
@@ -567,10 +589,12 @@ export function Suppliers() {
                 (sum, s) => sum + (s.totalElements || 0),
                 0
               )}</p>
-              <p><strong>إجمالي القيمة:</strong> ${formatCurrency(
-                filteredSuppliers.reduce(
-                  (sum, s) => sum + (s.totalValue || 0),
-                  0
+              <p><strong>إجمالي القيمة:</strong> ${formatTotalsByCurrency(
+                filteredSuppliers.flatMap((s) =>
+                  (s.valuesByCurrency || []).map((v) => ({
+                    amount: v.total,
+                    currency: v.currency,
+                  }))
                 )
               )}</p>
             </div>
@@ -692,14 +716,21 @@ export function Suppliers() {
             </div>
             <div className="suppliers-summary-content">
               <h3>إجمالي القيمة</h3>
-              <p className="suppliers-summary-number">
-                {formatCurrency(
-                  filteredSuppliers.reduce(
-                    (sum, s) => sum + (s.totalValue || 0),
-                    0
-                  )
-                )}
-              </p>
+              {sumByCurrency(
+                filteredSuppliers.flatMap((s) =>
+                  (s.valuesByCurrency || []).map((v) => ({
+                    amount: v.total,
+                    currency: v.currency,
+                  }))
+                )
+              ).map(({ currency, total }) => (
+                <p
+                  className="suppliers-summary-number suppliers-summary-multi"
+                  key={currency}
+                >
+                  {formatMoney(total, currency)}
+                </p>
+              ))}
             </div>
           </div>
         </div>
@@ -798,7 +829,13 @@ export function Suppliers() {
               <div className="spl-total">
                 <span className="spl-total-label">إجمالي القيمة</span>
                 <b className="spl-bal">
-                  {formatCurrency(supplier.totalValue || 0)}
+                  {(supplier.valuesByCurrency || []).map(
+                    ({ currency, total }) => (
+                      <span className="spl-total-part" key={currency}>
+                        {formatMoney(total, currency)}
+                      </span>
+                    )
+                  )}
                 </b>
               </div>
 
