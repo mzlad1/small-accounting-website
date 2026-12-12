@@ -65,6 +65,7 @@ import {
 
 import "./Checks.css";
 import { useSubmitGuard } from "../utils/submitGuard";
+import { FEATURES } from "../config/features";
 
 interface Customer {
   id: string;
@@ -1609,7 +1610,7 @@ export function Checks() {
                 />
               </div>
 
-              <div className="form-row form-row-triple">
+              <div className={`form-row ${FEATURES.multiCurrency ? "form-row-triple" : ""}`}>
                 <div className="form-group">
                   <label>المبلغ *</label>
                   <input
@@ -1627,25 +1628,27 @@ export function Checks() {
                     className="form-input"
                   />
                 </div>
-                <div className="form-group">
-                  <label>العملة *</label>
-                  <select
-                    value={checkForm.currency}
-                    onChange={(e) =>
-                      setCheckForm({
-                        ...checkForm,
-                        currency: e.target.value as Currency,
-                      })
-                    }
-                    className="form-input"
-                  >
-                    {CURRENCY_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {FEATURES.multiCurrency && (
+                  <div className="form-group">
+                    <label>العملة *</label>
+                    <select
+                      value={checkForm.currency}
+                      onChange={(e) =>
+                        setCheckForm({
+                          ...checkForm,
+                          currency: e.target.value as Currency,
+                        })
+                      }
+                      className="form-input"
+                    >
+                      {CURRENCY_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <div className="form-group">
                   <label>تاريخ الاستحقاق *</label>
                   <input
@@ -1939,7 +1942,7 @@ export function Checks() {
                 />
               </div>
 
-              <div className="form-row form-row-triple">
+              <div className={`form-row ${FEATURES.multiCurrency ? "form-row-triple" : ""}`}>
                 <div className="form-group">
                   <label>المبلغ *</label>
                   <input
@@ -1957,25 +1960,27 @@ export function Checks() {
                     className="form-input"
                   />
                 </div>
-                <div className="form-group">
-                  <label>العملة *</label>
-                  <select
-                    value={checkForm.currency}
-                    onChange={(e) =>
-                      setCheckForm({
-                        ...checkForm,
-                        currency: e.target.value as Currency,
-                      })
-                    }
-                    className="form-input"
-                  >
-                    {CURRENCY_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {FEATURES.multiCurrency && (
+                  <div className="form-group">
+                    <label>العملة *</label>
+                    <select
+                      value={checkForm.currency}
+                      onChange={(e) =>
+                        setCheckForm({
+                          ...checkForm,
+                          currency: e.target.value as Currency,
+                        })
+                      }
+                      className="form-input"
+                    >
+                      {CURRENCY_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <div className="form-group">
                   <label>تاريخ الاستحقاق *</label>
                   <input

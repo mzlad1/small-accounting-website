@@ -51,6 +51,7 @@ import {
 } from "../components/Filters";
 import "./SupplierPayments.css";
 import { useSubmitGuard } from "../utils/submitGuard";
+import { FEATURES } from "../config/features";
 
 interface Supplier {
   id: string;
@@ -1498,24 +1499,26 @@ export function SupplierPayments() {
                 />
               </div>
 
-              <div className="form-group">
-                <label>العملة *</label>
-                <select
-                  value={paymentForm.currency}
-                  onChange={(e) =>
-                    setPaymentForm({
-                      ...paymentForm,
-                      currency: e.target.value as Currency,
-                    })
-                  }
-                >
-                  {CURRENCY_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {FEATURES.multiCurrency && (
+                <div className="form-group">
+                  <label>العملة *</label>
+                  <select
+                    value={paymentForm.currency}
+                    onChange={(e) =>
+                      setPaymentForm({
+                        ...paymentForm,
+                        currency: e.target.value as Currency,
+                      })
+                    }
+                  >
+                    {CURRENCY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="form-group">
                 <label>التاريخ *</label>
@@ -1679,24 +1682,26 @@ export function SupplierPayments() {
                 />
               </div>
 
-              <div className="form-group">
-                <label>العملة *</label>
-                <select
-                  value={paymentForm.currency}
-                  onChange={(e) =>
-                    setPaymentForm({
-                      ...paymentForm,
-                      currency: e.target.value as Currency,
-                    })
-                  }
-                >
-                  {CURRENCY_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {FEATURES.multiCurrency && (
+                <div className="form-group">
+                  <label>العملة *</label>
+                  <select
+                    value={paymentForm.currency}
+                    onChange={(e) =>
+                      setPaymentForm({
+                        ...paymentForm,
+                        currency: e.target.value as Currency,
+                      })
+                    }
+                  >
+                    {CURRENCY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="form-group">
                 <label>التاريخ *</label>

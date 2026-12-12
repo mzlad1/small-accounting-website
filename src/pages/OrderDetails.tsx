@@ -56,6 +56,7 @@ import {
 
 import "./OrderDetails.css";
 import { useSubmitGuard } from "../utils/submitGuard";
+import { FEATURES } from "../config/features";
 import {
   CURRENCY_OPTIONS,
   Currency,
@@ -1153,7 +1154,7 @@ export function OrderDetails() {
                 </div>
               </div>
 
-              <div className="od-form-row od-form-row-triple">
+              <div className={`od-form-row ${FEATURES.multiCurrency ? "od-form-row-triple" : ""}`}>
                 <div className="od-form-group">
                   <label>الكمية *</label>
                   <input
@@ -1185,25 +1186,27 @@ export function OrderDetails() {
                     className="od-form-input"
                   />
                 </div>
-                <div className="od-form-group">
-                  <label>العملة *</label>
-                  <select
-                    value={itemForm.currency}
-                    onChange={(e) =>
-                      setItemForm({
-                        ...itemForm,
-                        currency: e.target.value as Currency,
-                      })
-                    }
-                    className="od-form-input"
-                  >
-                    {CURRENCY_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {FEATURES.multiCurrency && (
+                  <div className="od-form-group">
+                    <label>العملة *</label>
+                    <select
+                      value={itemForm.currency}
+                      onChange={(e) =>
+                        setItemForm({
+                          ...itemForm,
+                          currency: e.target.value as Currency,
+                        })
+                      }
+                      className="od-form-input"
+                    >
+                      {CURRENCY_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div className="od-form-group">
@@ -1419,7 +1422,7 @@ export function OrderDetails() {
                 </div>
               </div>
 
-              <div className="od-form-row od-form-row-triple">
+              <div className={`od-form-row ${FEATURES.multiCurrency ? "od-form-row-triple" : ""}`}>
                 <div className="od-form-group">
                   <label>الكمية *</label>
                   <input
@@ -1451,25 +1454,27 @@ export function OrderDetails() {
                     className="od-form-input"
                   />
                 </div>
-                <div className="od-form-group">
-                  <label>العملة *</label>
-                  <select
-                    value={itemForm.currency}
-                    onChange={(e) =>
-                      setItemForm({
-                        ...itemForm,
-                        currency: e.target.value as Currency,
-                      })
-                    }
-                    className="od-form-input"
-                  >
-                    {CURRENCY_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {FEATURES.multiCurrency && (
+                  <div className="od-form-group">
+                    <label>العملة *</label>
+                    <select
+                      value={itemForm.currency}
+                      onChange={(e) =>
+                        setItemForm({
+                          ...itemForm,
+                          currency: e.target.value as Currency,
+                        })
+                      }
+                      className="od-form-input"
+                    >
+                      {CURRENCY_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div className="od-form-group">

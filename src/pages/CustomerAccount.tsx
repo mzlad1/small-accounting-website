@@ -70,6 +70,7 @@ import {
 
 import "./CustomerAccount.css";
 import { useSubmitGuard } from "../utils/submitGuard";
+import { FEATURES } from "../config/features";
 
 interface Customer {
   id: string;
@@ -2663,7 +2664,9 @@ export function CustomerAccount() {
                   </div>
                   {/* Dollars are taken and paid in cash too, so the
                       currency sits beside every amount, not just cheques. */}
-                  <div className="ca-form-row">
+                  <div
+                    className={FEATURES.multiCurrency ? "ca-form-row" : ""}
+                  >
                     <div className="ca-form-group">
                       <label>المبلغ *</label>
                       <input
@@ -2680,25 +2683,27 @@ export function CustomerAccount() {
                         className="ca-form-input"
                       />
                     </div>
-                    <div className="ca-form-group">
-                      <label>العملة *</label>
-                      <select
-                        value={paymentForm.currency}
-                        onChange={(e) =>
-                          setPaymentForm({
-                            ...paymentForm,
-                            currency: e.target.value as Currency,
-                          })
-                        }
-                        className="ca-form-select"
-                      >
-                        {CURRENCY_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    {FEATURES.multiCurrency && (
+                      <div className="ca-form-group">
+                        <label>العملة *</label>
+                        <select
+                          value={paymentForm.currency}
+                          onChange={(e) =>
+                            setPaymentForm({
+                              ...paymentForm,
+                              currency: e.target.value as Currency,
+                            })
+                          }
+                          className="ca-form-select"
+                        >
+                          {CURRENCY_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>
                   {paymentForm.type === "check" && (
                     <div className="ca-form-row">
@@ -2798,7 +2803,7 @@ export function CustomerAccount() {
                       />
                     </div>
                   </div>
-                  <div className="ca-form-row ca-form-row-triple">
+                  <div className={`ca-form-row ${FEATURES.multiCurrency ? "ca-form-row-triple" : ""}`}>
                     <div className="ca-form-group">
                       <label>المبلغ *</label>
                       <input
@@ -2815,25 +2820,27 @@ export function CustomerAccount() {
                         className="ca-form-input"
                       />
                     </div>
-                    <div className="ca-form-group">
-                      <label>العملة *</label>
-                      <select
-                        value={checkForm.currency}
-                        onChange={(e) =>
-                          setCheckForm({
-                            ...checkForm,
-                            currency: e.target.value as Currency,
-                          })
-                        }
-                        className="ca-form-select"
-                      >
-                        {CURRENCY_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    {FEATURES.multiCurrency && (
+                      <div className="ca-form-group">
+                        <label>العملة *</label>
+                        <select
+                          value={checkForm.currency}
+                          onChange={(e) =>
+                            setCheckForm({
+                              ...checkForm,
+                              currency: e.target.value as Currency,
+                            })
+                          }
+                          className="ca-form-select"
+                        >
+                          {CURRENCY_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                     <div className="ca-form-group">
                       <label>تاريخ الاستحقاق *</label>
                       <input

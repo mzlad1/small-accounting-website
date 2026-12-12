@@ -42,6 +42,7 @@ import {
 } from "../utils/checkSeries";
 import { subscribeAll } from "../utils/live";
 import { matchesSearch } from "../utils/search";
+import { FEATURES } from "../config/features";
 import {
   CURRENCY_OPTIONS,
   Currency,
@@ -76,6 +77,13 @@ interface PersonalCheck {
   autoPaidAt?: string;
   createdAt: string;
 }
+
+// This page has offered شيقل/دولار to every project since long before the
+// multi-currency work, so those two always stay. The dinar is part of that
+// work and is only offered where it was asked for.
+const personalCheckCurrencies = FEATURES.multiCurrency
+  ? CURRENCY_OPTIONS
+  : CURRENCY_OPTIONS.filter((option) => option.value !== "دينار أردني");
 
 export function PersonalChecks() {
   const [submitting, runGuarded] = useSubmitGuard();
@@ -1238,7 +1246,7 @@ export function PersonalChecks() {
                     }
                     className="form-input"
                   >
-                    {CURRENCY_OPTIONS.map((option) => (
+                    {personalCheckCurrencies.map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
                       </option>
@@ -1521,7 +1529,7 @@ export function PersonalChecks() {
                     }
                     className="form-input"
                   >
-                    {CURRENCY_OPTIONS.map((option) => (
+                    {personalCheckCurrencies.map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
                       </option>

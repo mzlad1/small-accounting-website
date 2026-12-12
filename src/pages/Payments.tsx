@@ -56,6 +56,7 @@ import {
 
 import "./Payments.css";
 import { useSubmitGuard } from "../utils/submitGuard";
+import { FEATURES } from "../config/features";
 
 interface Customer {
   id: string;
@@ -1276,7 +1277,7 @@ export function Payments() {
 
               {/* Money is taken and paid in dollars too, not only by
                   cheque, so the currency belongs beside every amount. */}
-              <div className="form-row">
+              <div className={FEATURES.multiCurrency ? "form-row" : ""}>
                 <div className="form-group">
                   <label>المبلغ *</label>
                   <input
@@ -1294,25 +1295,27 @@ export function Payments() {
                     className="form-input"
                   />
                 </div>
-                <div className="form-group">
-                  <label>العملة *</label>
-                  <select
-                    value={paymentForm.currency}
-                    onChange={(e) =>
-                      setPaymentForm({
-                        ...paymentForm,
-                        currency: e.target.value as Currency,
-                      })
-                    }
-                    className="form-input"
-                  >
-                    {CURRENCY_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {FEATURES.multiCurrency && (
+                  <div className="form-group">
+                    <label>العملة *</label>
+                    <select
+                      value={paymentForm.currency}
+                      onChange={(e) =>
+                        setPaymentForm({
+                          ...paymentForm,
+                          currency: e.target.value as Currency,
+                        })
+                      }
+                      className="form-input"
+                    >
+                      {CURRENCY_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div className="form-group">
@@ -1527,7 +1530,7 @@ export function Payments() {
 
               {/* Money is taken and paid in dollars too, not only by
                   cheque, so the currency belongs beside every amount. */}
-              <div className="form-row">
+              <div className={FEATURES.multiCurrency ? "form-row" : ""}>
                 <div className="form-group">
                   <label>المبلغ *</label>
                   <input
@@ -1545,25 +1548,27 @@ export function Payments() {
                     className="form-input"
                   />
                 </div>
-                <div className="form-group">
-                  <label>العملة *</label>
-                  <select
-                    value={paymentForm.currency}
-                    onChange={(e) =>
-                      setPaymentForm({
-                        ...paymentForm,
-                        currency: e.target.value as Currency,
-                      })
-                    }
-                    className="form-input"
-                  >
-                    {CURRENCY_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {FEATURES.multiCurrency && (
+                  <div className="form-group">
+                    <label>العملة *</label>
+                    <select
+                      value={paymentForm.currency}
+                      onChange={(e) =>
+                        setPaymentForm({
+                          ...paymentForm,
+                          currency: e.target.value as Currency,
+                        })
+                      }
+                      className="form-input"
+                    >
+                      {CURRENCY_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div className="form-group">

@@ -49,6 +49,7 @@ import {
 
 import "./Orders.css";
 import { useSubmitGuard } from "../utils/submitGuard";
+import { FEATURES } from "../config/features";
 import {
   CURRENCY_OPTIONS,
   Currency,
@@ -1697,25 +1698,27 @@ export function Orders() {
                     className="form-input"
                   />
                 </div>
-                <div className="form-group">
-                  <label>العملة *</label>
-                  <select
-                    value={elementForm.currency}
-                    onChange={(e) =>
-                      setElementForm({
-                        ...elementForm,
-                        currency: e.target.value as Currency,
-                      })
-                    }
-                    className="form-input"
-                  >
-                    {CURRENCY_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {FEATURES.multiCurrency && (
+                  <div className="form-group">
+                    <label>العملة *</label>
+                    <select
+                      value={elementForm.currency}
+                      onChange={(e) =>
+                        setElementForm({
+                          ...elementForm,
+                          currency: e.target.value as Currency,
+                        })
+                      }
+                      className="form-input"
+                    >
+                      {CURRENCY_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div className="form-group">

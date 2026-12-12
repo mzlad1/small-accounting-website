@@ -34,6 +34,7 @@ import {
 import { db } from "../config/firebase";
 import { subscribeAll } from "../utils/live";
 import { matchesSearch } from "../utils/search";
+import { FEATURES } from "../config/features";
 import {
   CURRENCIES,
   Currency,
@@ -1000,33 +1001,35 @@ export function Customers() {
                   تمت الإضافة بنجاح
                 </div>
               )}
-              <div className="form-group">
-                <label>نوع الحساب *</label>
-                {/* Only the wording of the two sides changes with this —
-                    the data and the arithmetic are identical. */}
-                <div className="account-kind-choice">
-                  {ACCOUNT_KIND_OPTIONS.map((option) => (
-                    <label
-                      key={option.value}
-                      className={`account-kind-option ${
-                        formData.kind === option.value ? "selected" : ""
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="account-kind-add"
-                        value={option.value}
-                        checked={formData.kind === option.value}
-                        onChange={() =>
-                          setFormData({ ...formData, kind: option.value })
-                        }
-                      />
-                      <span className="account-kind-label">{option.label}</span>
-                      <span className="account-kind-hint">{option.hint}</span>
-                    </label>
-                  ))}
+              {FEATURES.projectAccounts && (
+                <div className="form-group">
+                  <label>نوع الحساب *</label>
+                  {/* Only the wording of the two sides changes with this —
+                      the data and the arithmetic are identical. */}
+                  <div className="account-kind-choice">
+                    {ACCOUNT_KIND_OPTIONS.map((option) => (
+                      <label
+                        key={option.value}
+                        className={`account-kind-option ${
+                          formData.kind === option.value ? "selected" : ""
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="account-kind-add"
+                          value={option.value}
+                          checked={formData.kind === option.value}
+                          onChange={() =>
+                            setFormData({ ...formData, kind: option.value })
+                          }
+                        />
+                        <span className="account-kind-label">{option.label}</span>
+                        <span className="account-kind-hint">{option.hint}</span>
+                      </label>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
               <div className="form-group">
                 <label>اسم العميل *</label>
                 <input
@@ -1097,33 +1100,35 @@ export function Customers() {
               </button>
             </div>
             <div className="modal-body">
-              <div className="form-group">
-                <label>نوع الحساب *</label>
-                {/* Only the wording of the two sides changes with this —
-                    the data and the arithmetic are identical. */}
-                <div className="account-kind-choice">
-                  {ACCOUNT_KIND_OPTIONS.map((option) => (
-                    <label
-                      key={option.value}
-                      className={`account-kind-option ${
-                        formData.kind === option.value ? "selected" : ""
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="account-kind-edit"
-                        value={option.value}
-                        checked={formData.kind === option.value}
-                        onChange={() =>
-                          setFormData({ ...formData, kind: option.value })
-                        }
-                      />
-                      <span className="account-kind-label">{option.label}</span>
-                      <span className="account-kind-hint">{option.hint}</span>
-                    </label>
-                  ))}
+              {FEATURES.projectAccounts && (
+                <div className="form-group">
+                  <label>نوع الحساب *</label>
+                  {/* Only the wording of the two sides changes with this —
+                      the data and the arithmetic are identical. */}
+                  <div className="account-kind-choice">
+                    {ACCOUNT_KIND_OPTIONS.map((option) => (
+                      <label
+                        key={option.value}
+                        className={`account-kind-option ${
+                          formData.kind === option.value ? "selected" : ""
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="account-kind-edit"
+                          value={option.value}
+                          checked={formData.kind === option.value}
+                          onChange={() =>
+                            setFormData({ ...formData, kind: option.value })
+                          }
+                        />
+                        <span className="account-kind-label">{option.label}</span>
+                        <span className="account-kind-hint">{option.hint}</span>
+                      </label>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
               <div className="form-group">
                 <label>اسم العميل *</label>
                 <input
