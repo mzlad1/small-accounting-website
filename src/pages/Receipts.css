@@ -583,3 +583,23 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* The receipt number is suggested, not imposed — these mark a number that
+   cannot be used, so it is caught before pressing save. */
+.receipt-number-hint {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.68rem;
+  line-height: 1.5;
+  color: var(--text-secondary, #6f6459);
+}
+
+.form-input.receipt-number-bad {
+  border-color: var(--danger, #b23b2e);
+  background: var(--danger-soft, #f9e9e6);
+}
+
+.form-input.receipt-number-bad + .receipt-number-hint {
+  color: var(--danger-text, #9a3226);
+  font-weight: 600;
+}

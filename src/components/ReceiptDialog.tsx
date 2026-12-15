@@ -4,8 +4,12 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
+  limit,
+  query,
   runTransaction,
   setDoc,
+  where,
 } from "firebase/firestore";
 import { ref, uploadBytes } from "firebase/storage";
 import { db, storage } from "../config/firebase";
@@ -55,6 +59,13 @@ export function ReceiptDialog({
   const [template, setTemplate] = useState<string>(DEFAULT_TEMPLATE);
   const [templateLoaded, setTemplateLoaded] = useState(false);
   const [nextNumber, setNextNumber] = useState<number | null>(null);
+  // The number is suggested, not imposed: the field is prefilled with the
+  // next one in sequence and can be overwritten — but never with a number
+  // another receipt already carries.
+  const [numberInput, setNumberInput] = useState("");
+  const [numberState, setNumberState] = useState<
+    "idle" | "checking" | "free" | "taken"
+  >("idle");
   const [customerId, setCustomerId] = useState(initialCustomerId || "");
   const [values, setValues] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -79,9 +90,10 @@ export function ReceiptDialog({
         if (saved && !isLegacyHtmlTemplate(saved)) {
           setTemplate(saved);
         }
-        setNextNumber(
-          (counterSnap.exists() ? counterSnap.data().value || 0 : 0) + 1
-        );
+        const suggested =
+          (counterSnap.exists() ? counterSnap.data().value || 0 : 0) + 1;
+        setNextNumber(suggested);
+        setNumberInput(String(suggested));
       } catch (error) {
         console.error("Error loading receipt template:", error);
         setNextNumber(null);
@@ -144,6 +156,50 @@ export function ReceiptDialog({
     }
   };
 
+  /** The typed number, or null while it is empty or not a whole number. */
+  const parsedNumber = /^\d+$/.test(numberInput.trim())
+    ? parseInt(numberInput.trim(), 10)
+    : null;
+  const numberValid = parsedNumber !== null && parsedNumber > 0;
+
+  /** Is this number already on a saved receipt? */
+  const isNumberTaken = async (candidate: number) => {
+    const snap = await getDocs(
+      query(
+        collection(db, "receipts"),
+        where("receiptNumber", "==", candidate),
+        limit(1)
+      )
+    );
+    return !snap.empty;
+  };
+
+  // Tell them while they type, not after they press save. The check at
+  // save time is the authoritative one — this is only to warn early.
+  useEffect(() => {
+    if (!templateLoaded) return;
+    if (!numberValid) {
+      setNumberState("idle");
+      return;
+    }
+    let cancelled = false;
+    setNumberState("checking");
+    const t = setTimeout(async () => {
+      try {
+        const taken = await isNumberTaken(parsedNumber as number);
+        if (!cancelled) setNumberState(taken ? "taken" : "free");
+      } catch (error) {
+        console.error("Error checking receipt number:", error);
+        if (!cancelled) setNumberState("idle");
+      }
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [numberInput, templateLoaded]);
+
   const amountVariable = inputVariables.find((v) =>
     AMOUNT_VARIABLES.includes(v)
   );
@@ -161,9 +217,9 @@ export function ReceiptDialog({
       v[amountVariable] = amountValue.toLocaleString();
       v["المبلغ_كتابة"] = amountWords(amountValue);
     }
-    v["رقم_السند"] = String(savedNumber ?? nextNumber ?? "—");
+    v["رقم_السند"] = String(savedNumber ?? parsedNumber ?? "—");
     return v;
-  }, [values, amountVariable, amountValue, nextNumber, savedNumber]);
+  }, [values, amountVariable, amountValue, parsedNumber, savedNumber]);
 
   const renderedHtml = useMemo(
     () => renderTemplate(template, renderValues),
@@ -181,6 +237,10 @@ export function ReceiptDialog({
 
   const handleSaveAndPrint = async () => {
     if (saving) return;
+    if (!numberValid) {
+      alert("أدخل رقم سند صحيحاً (رقم صحيح أكبر من صفر)");
+      return;
+    }
     if (amountVariable && amountValue <= 0) {
       alert("أدخل مبلغاً صحيحاً");
       return;
@@ -188,15 +248,16 @@ export function ReceiptDialog({
 
     setSaving(true);
     try {
-      // Reserve the sequential number atomically
-      const counterRef = doc(db, "settings", "receiptCounter");
-      const receiptNumber = await runTransaction(db, async (tx) => {
-        const snap = await tx.get(counterRef);
-        const current = snap.exists() ? snap.data().value || 0 : 0;
-        const next = current + 1;
-        tx.set(counterRef, { value: next }, { merge: true });
-        return next;
-      });
+      const receiptNumber = parsedNumber as number;
+
+      // Checked again here, right before the write: the live check above
+      // may be stale, and the number is typed by hand now so nothing else
+      // guarantees it is free.
+      if (await isNumberTaken(receiptNumber)) {
+        setNumberState("taken");
+        alert(`رقم السند ${receiptNumber} مستخدم من قبل. اختر رقماً آخر.`);
+        return;
+      }
 
       const finalValues = { ...renderValues, ["رقم_السند"]: String(receiptNumber) };
       const finalHtml = renderTemplate(template, finalValues);
@@ -245,6 +306,18 @@ export function ReceiptDialog({
         { merge: true }
       ).catch((e) => console.warn("Failed to save receipt defaults:", e));
 
+      // Keep the counter at the highest number used, so the next
+      // suggestion is always above it — whether this one was the
+      // suggested number or typed by hand, higher or lower.
+      const counterRef = doc(db, "settings", "receiptCounter");
+      runTransaction(db, async (tx) => {
+        const snap = await tx.get(counterRef);
+        const current = snap.exists() ? snap.data().value || 0 : 0;
+        if (receiptNumber > current) {
+          tx.set(counterRef, { value: receiptNumber }, { merge: true });
+        }
+      }).catch((e) => console.warn("Failed to advance receipt counter:", e));
+
       setSavedNumber(receiptNumber);
       printHtml(finalHtml);
 
@@ -261,6 +334,8 @@ export function ReceiptDialog({
       });
       setCustomerId(initialCustomerId || "");
       setNextNumber(receiptNumber + 1);
+      setNumberInput(String(receiptNumber + 1));
+      setNumberState("idle");
       setSavedNumber(null);
       setAddSuccess(true);
       setTimeout(() => setAddSuccess(false), 2500);
@@ -309,10 +384,33 @@ export function ReceiptDialog({
                   <label>رقم السند</label>
                   <input
                     type="text"
-                    className="form-input"
-                    value={String(nextNumber ?? "تلقائي")}
-                    disabled
+                    inputMode="numeric"
+                    className={`form-input ${
+                      numberState === "taken" || (!!numberInput && !numberValid)
+                        ? "receipt-number-bad"
+                        : ""
+                    }`}
+                    value={numberInput}
+                    onChange={(e) => {
+                      const typed = e.target.value;
+                      // digits only — a receipt number is a whole number
+                      if (typed === "" || /^\d*$/.test(typed)) {
+                        setNumberInput(typed);
+                      }
+                    }}
+                    placeholder="رقم السند"
                   />
+                  <small className="receipt-number-hint">
+                    {!numberInput
+                      ? "أدخل رقم السند"
+                      : !numberValid
+                      ? "أدخل رقماً صحيحاً أكبر من صفر"
+                      : numberState === "checking"
+                      ? "جاري التحقق..."
+                      : numberState === "taken"
+                      ? `الرقم ${parsedNumber} مستخدم من قبل — اختر غيره`
+                      : "الرقم التالي تلقائياً، ويمكنك تغييره"}
+                  </small>
                 </div>
 
                 {inputVariables.map((variable) => {
@@ -441,7 +539,13 @@ export function ReceiptDialog({
           <button
             className="btn-primary"
             onClick={handleSaveAndPrint}
-            disabled={saving || !templateLoaded}
+            disabled={
+              saving ||
+              !templateLoaded ||
+              !numberValid ||
+              numberState === "taken" ||
+              numberState === "checking"
+            }
           >
             <Printer size={16} />
             {saving ? "جاري الحفظ..." : "حفظ وطباعة"}
