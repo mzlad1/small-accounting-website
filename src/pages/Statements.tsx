@@ -347,9 +347,14 @@ export function Statements() {
         (payment) => payment.type === "check"
       );
 
-      // Group check payments by date
+      // Group check payments by date AND currency
       checkPayments.forEach((payment) => {
-        const key = payment.date;
+        // Cheques of different currencies must never merge into one
+        // row: the group carries a single amount and a single currency,
+        // so a mixed group reports the sum of both under whichever
+        // currency happened to come first. A customer with ₪195,000 and
+        // $126,000 of same-day cheques read as one row of $321,000.
+        const key = `${payment.date}_${normalizeCurrency(payment.currency)}`;
         if (!checkPaymentsByDate[key]) {
           checkPaymentsByDate[key] = [];
         }

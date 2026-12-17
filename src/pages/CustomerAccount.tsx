@@ -616,9 +616,12 @@ export function CustomerAccount() {
       (payment) => payment.type === "check"
     );
 
-    // Group check payments by date
+    // Group check payments by date AND currency
     checkPayments.forEach((payment) => {
-      const key = payment.date;
+      // A group carries one amount and one currency, so cheques of
+      // different currencies must never share a row — otherwise the sum
+      // of both is reported under whichever came first.
+      const key = `${payment.date}_${normalizeCurrency(payment.currency)}`;
       if (!checkPaymentsByDate[key]) {
         checkPaymentsByDate[key] = [];
       }
