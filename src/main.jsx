@@ -37,8 +37,49 @@ import './pages/LandDetails.css'
 import './pages/LandGallery.css'
 import App from './App.jsx'
 
-// PWA: precache the app shell + auto-update on new deploys
-registerSW({ immediate: true })
+// PWA: precache the app shell + pick up new deploys.
+//
+// The browser only looks for a new service worker when the page loads, so
+// an INSTALLED app left open for days keeps running the build it started
+// with. That has already cost real time: a fix was shipped, verified live,
+// and still reported as broken, because the window had been open since
+// before it. So check again on a timer and whenever the window regains
+// focus — both are cheap, and the check is a conditional request.
+//
+// When a new version does arrive we do NOT reload underneath whoever is
+// using it: `onNeedReload` replaces the automatic reload with a bar they
+// press when they are ready. Reloading mid-entry would discard a half
+// filled cheque series or receipt.
+const UPDATE_CHECK_MS = 30 * 60 * 1000
+
+registerSW({
+  immediate: true,
+  onRegisteredSW(_swUrl, registration) {
+    if (!registration) return
+    const check = () => registration.update().catch(() => {})
+    setInterval(check, UPDATE_CHECK_MS)
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') check()
+    })
+  },
+  onNeedReload() {
+    showUpdateBar()
+  },
+})
+
+function showUpdateBar() {
+  if (document.getElementById('app-update-bar')) return
+  const bar = document.createElement('div')
+  bar.id = 'app-update-bar'
+  bar.dir = 'rtl'
+  bar.innerHTML =
+    '<span>يتوفر إصدار جديد من البرنامج.</span>' +
+    '<button type="button">تحديث الآن</button>'
+  bar.querySelector('button').addEventListener('click', () => {
+    window.location.reload()
+  })
+  document.body.appendChild(bar)
+}
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

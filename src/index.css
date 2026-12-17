@@ -1351,3 +1351,38 @@ select.fx-control {
   vertical-align: middle;
   white-space: nowrap;
 }
+
+/* Shown when a new build is available. It never reloads on its own: the
+   person presses it when they are not mid-entry. */
+#app-update-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  padding: 0.7rem 1rem;
+  background: var(--accent, #bc5727);
+  color: #fff7ef;
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  font-weight: 600;
+  box-shadow: 0 -4px 14px rgba(48, 38, 26, 0.18);
+}
+
+#app-update-bar button {
+  font: inherit;
+  font-weight: 700;
+  color: var(--accent, #bc5727);
+  background: #fff7ef;
+  border: none;
+  border-radius: 7px;
+  padding: 0.35rem 0.9rem;
+  cursor: pointer;
+}
+
+#app-update-bar button:hover {
+  background: #fff;
+}
