@@ -37,7 +37,12 @@ import {
 import { db } from "../config/firebase";
 import { fetchCacheFirst } from "../utils/cacheFirst";
 import {
+  addInterval,
   buildCheckSeries,
+  duplicateSeriesNumbers,
+  incompleteSeriesRows,
+  incrementCheckNumber,
+  resizeCheckSeries,
   SeriesInterval,
 } from "../utils/checkSeries";
 import { subscribeAll } from "../utils/live";
@@ -137,6 +142,9 @@ export function PersonalChecks() {
   // is still in flight runs the whole series again — one double-click
   // once produced 41 duplicate cheques.
   const [addingCheck, setAddingCheck] = useState(false);
+  // Remembers the template the current rows were built from, so a
+  // count change can be told apart from a template change.
+  const seriesTemplateRef = useRef("");
   const [seriesEntries, setSeriesEntries] = useState<
     Array<{ checkNumber: string; dueDate: string; amount: number }>
   >([]);
@@ -171,14 +179,29 @@ export function PersonalChecks() {
       setSeriesEntries([]);
       return;
     }
-    setSeriesEntries(
-      buildCheckSeries(
-        checkForm.checkNumber,
-        checkForm.dueDate,
-        seriesCount,
-        seriesInterval
-      ).map((entry) => ({ ...entry, amount: checkForm.amount }))
-    );
+    // Only a change to the TEMPLATE (first number, first date, interval)
+    // rebuilds the list. Changing the count grows or trims it instead, so
+    // the rows already corrected by hand survive — a real cheque book
+    // skips numbers, and rebuilding threw that work away.
+    const signature = `${checkForm.checkNumber}|${checkForm.dueDate}|${seriesInterval}`;
+    const templateChanged = seriesTemplateRef.current !== signature;
+    seriesTemplateRef.current = signature;
+
+    setSeriesEntries((prev) => {
+      if (templateChanged || prev.length === 0) {
+        return buildCheckSeries(
+          checkForm.checkNumber,
+          checkForm.dueDate,
+          seriesCount,
+          seriesInterval
+        ).map((entry) => ({ ...entry, amount: checkForm.amount }));
+      }
+      return resizeCheckSeries(prev, seriesCount, seriesInterval, (last, step) => ({
+        checkNumber: incrementCheckNumber(last.checkNumber, step),
+        dueDate: addInterval(last.dueDate, seriesInterval, step),
+        amount: last.amount,
+      }));
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     seriesEnabled,
@@ -186,8 +209,16 @@ export function PersonalChecks() {
     seriesInterval,
     checkForm.checkNumber,
     checkForm.dueDate,
-    checkForm.amount,
   ]);
+
+  // The shared amount only refills the amounts; it must not touch the
+  // numbers or dates, which may have been corrected row by row.
+  useEffect(() => {
+    setSeriesEntries((prev) =>
+      prev.map((entry) => ({ ...entry, amount: checkForm.amount }))
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkForm.amount]);
 
   const updateSeriesEntry = (
     index: number,
@@ -404,10 +435,24 @@ export function PersonalChecks() {
     try {
       // Series mode: create every check in ONE atomic batch
       if (seriesEnabled && seriesEntries.length >= 2) {
-        if (
-          seriesEntries.some((entry) => !entry.checkNumber || !entry.dueDate)
-        ) {
-          alert("أكمل رقم وتاريخ كل شيك في السلسلة");
+        // Name the rows. "complete every cheque" on a 58-row series is a
+        // refusal with no way to act on it.
+        const incomplete = incompleteSeriesRows(seriesEntries);
+        if (incomplete.length > 0) {
+          alert(
+            `أكمل رقم وتاريخ الشيك في ${
+              incomplete.length === 1 ? "السطر" : "الأسطر"
+            }: ${incomplete.join("، ")}`
+          );
+          return;
+        }
+        const duplicates = duplicateSeriesNumbers(seriesEntries);
+        if (duplicates.length > 0) {
+          alert(
+            `رقم الشيك مكرر داخل السلسلة: ${duplicates.join(
+              "، "
+            )}\nغيّر الأرقام المكررة قبل الحفظ.`
+          );
           return;
         }
         const entries = seriesEntries;

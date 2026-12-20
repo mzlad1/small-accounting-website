@@ -69,3 +69,46 @@ export function buildCheckSeries(
   }
   return entries;
 }
+
+/**
+ * Grow or shrink a series that has already been edited by hand, WITHOUT
+ * rebuilding it.
+ *
+ * Rebuilding from the first number is what the count input used to do,
+ * and it threw away every correction: a real cheque book often skips
+ * numbers, so the rows get fixed one by one, and then raising the count
+ * by one wiped all of that work. New rows instead continue from the LAST
+ * row as it actually stands, so a corrected number carries forward.
+ */
+export function resizeCheckSeries<T extends SeriesEntry>(
+  prev: T[],
+  count: number,
+  unit: SeriesInterval,
+  extend: (last: T, step: number) => T
+): T[] {
+  if (count <= prev.length) return prev.slice(0, Math.max(count, 0));
+  if (prev.length === 0) return prev;
+  const grown = [...prev];
+  const last = prev[prev.length - 1];
+  for (let i = prev.length; i < count; i++) {
+    grown.push(extend(last, i - (prev.length - 1)));
+  }
+  return grown;
+}
+
+/** The rows whose number or date is still blank, as 1-based positions. */
+export function incompleteSeriesRows(entries: SeriesEntry[]): number[] {
+  return entries
+    .map((entry, i) => (!entry.checkNumber || !entry.dueDate ? i + 1 : 0))
+    .filter(Boolean);
+}
+
+/** Cheque numbers that appear more than once within the series. */
+export function duplicateSeriesNumbers(entries: SeriesEntry[]): string[] {
+  const seen = new Map<string, number>();
+  entries.forEach((e) => {
+    if (!e.checkNumber) return;
+    seen.set(e.checkNumber, (seen.get(e.checkNumber) || 0) + 1);
+  });
+  return [...seen.entries()].filter(([, n]) => n > 1).map(([num]) => num);
+}
