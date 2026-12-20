@@ -1386,3 +1386,11 @@ select.fx-control {
 #app-update-bar button:hover {
   background: #fff;
 }
+
+/* A series row whose number is still blank. The save refuses on these,
+   so they have to be findable in a list of fifty without reading them
+   one by one. */
+.series-input.series-input-blank {
+  border-color: var(--danger, #b23b2e);
+  background: var(--danger-soft, #f9e9e6);
+}

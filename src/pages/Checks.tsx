@@ -255,6 +255,11 @@ export function Checks() {
     field: "checkNumber" | "dueDate" | "amount",
     value: string
   ) => {
+    // A native date input reports "" for every half-typed date — the day
+    // is set but the month is not, and so on. Letting that through blanks
+    // the row silently, and the save then refuses for a row the person
+    // cannot see. Keep the last good date and let them finish typing.
+    if (field === "dueDate" && !value) return;
     setSeriesEntries((prev) =>
       prev.map((entry, i) =>
         i === index
@@ -1779,7 +1784,9 @@ export function Checks() {
                             </span>
                             <input
                               type="text"
-                              className="series-input series-input-number"
+                              className={`series-input series-input-number ${
+                                entry.checkNumber ? "" : "series-input-blank"
+                              }`}
                               value={entry.checkNumber}
                               onChange={(e) =>
                                 updateSeriesEntry(
