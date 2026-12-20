@@ -214,7 +214,7 @@ export function ReceiptDialog({
       if (v[name]) v[name] = formatDisplayDate(v[name]);
     });
     if (amountVariable && amountValue > 0) {
-      v[amountVariable] = amountValue.toLocaleString();
+      v[amountVariable] = amountValue.toLocaleString("en-US");
       v["المبلغ_كتابة"] = amountWords(amountValue);
     }
     v["رقم_السند"] = String(savedNumber ?? parsedNumber ?? "—");

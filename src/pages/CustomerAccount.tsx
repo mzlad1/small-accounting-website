@@ -2366,7 +2366,7 @@ export function CustomerAccount() {
                         .map((receipt) => (
                           <tr key={receipt.id}>
                             <td>#{receipt.receiptNumber}</td>
-                            <td>₪{(receipt.amount || 0).toLocaleString()}</td>
+                            <td>₪{(receipt.amount || 0).toLocaleString("en-US")}</td>
                             <td>{receipt.values?.["البيان"] || "—"}</td>
                             <td>
                               {receipt.date
@@ -2998,7 +2998,7 @@ export function CustomerAccount() {
                                 المجموع:{" "}
                                 {seriesEntries
                                   .reduce((sum, e) => sum + (e.amount || 0), 0)
-                                  .toLocaleString()}
+                                  .toLocaleString("en-US")}
                               </span>
                             </div>
                             {new Set(seriesEntries.map((e) => e.checkNumber))

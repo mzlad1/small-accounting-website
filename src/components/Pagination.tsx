@@ -51,8 +51,8 @@ export function Pagination({
     <div className="pg-bar">
       <div className="pg-info">
         <span>
-          عرض <b>{start.toLocaleString()}</b>–<b>{end.toLocaleString()}</b> من{" "}
-          <b>{totalItems.toLocaleString()}</b> {itemLabel}
+          عرض <b>{start.toLocaleString("en-US")}</b>–<b>{end.toLocaleString("en-US")}</b> من{" "}
+          <b>{totalItems.toLocaleString("en-US")}</b> {itemLabel}
         </span>
         {onItemsPerPageChange && (
           <label className="pg-size">

@@ -875,11 +875,11 @@ export function SupplierPayments() {
                 (balance) => `
               <tr>
                 <td style="font-weight: bold;">${balance.supplierName}</td>
-                <td>${balance.totalOrdered.toLocaleString()}</td>
-                <td>${balance.totalPaid.toLocaleString()}</td>
+                <td>${balance.totalOrdered.toLocaleString("en-US")}</td>
+                <td>${balance.totalPaid.toLocaleString("en-US")}</td>
                 <td style="font-weight: bold; color: ${
                   balance.balance > 0 ? "#000" : "#000"
-                };">${balance.balance.toLocaleString()}</td>
+                };">${balance.balance.toLocaleString("en-US")}</td>
               </tr>
             `
               )
@@ -898,7 +898,7 @@ export function SupplierPayments() {
               <td style="font-weight: bold; background-color: #f0eae0;">إجمالي المدفوع (₪)</td>
               <td style="font-weight: bold;">${filteredPayments
                 .reduce((sum, payment) => sum + payment.amount, 0)
-                .toLocaleString()}</td>
+                .toLocaleString("en-US")}</td>
             </tr>
             <tr>
               <td style="font-weight: bold; background-color: #f0eae0;">عدد الموردين</td>

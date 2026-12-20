@@ -395,7 +395,7 @@ export function Receipts() {
           </div>
           <div className="summary-content">
             <h3 className="summary-title">إجمالي المبالغ (حسب الفلتر)</h3>
-            <p className="summary-amount">₪{totalAmount.toLocaleString()}</p>
+            <p className="summary-amount">₪{totalAmount.toLocaleString("en-US")}</p>
           </div>
         </div>
         <div className="summary-card">
@@ -474,7 +474,7 @@ export function Receipts() {
               <div className="rcp-rcpt-name">{receipt.customerName || "—"}</div>
 
               <div className="rcp-rcpt-amount">
-                ₪{(receipt.amount || 0).toLocaleString()}
+                ₪{(receipt.amount || 0).toLocaleString("en-US")}
               </div>
 
               {receipt.values?.["المبلغ_كتابة"] && (
