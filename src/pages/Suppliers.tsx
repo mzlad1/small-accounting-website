@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Plus,
   Search,
@@ -49,8 +49,14 @@ import { Pagination } from "../components/Pagination";
 import {
   FiltersBar,
   SearchField,
+  SelectField,
   SortControl,
 } from "../components/Filters";
+import {
+  ACCOUNT_LABEL,
+  accountKeyOf,
+  accountOptions,
+} from "../utils/supplierAccounts";
 
 import { useNavigate } from "react-router-dom";
 import "./Suppliers.css";
@@ -92,6 +98,43 @@ interface SupplierElement {
   notes?: string;
 }
 
+/**
+ * A supplier's figures, totalled over whichever items are handed in.
+ * The whole item list gives the supplier's own totals; one account's
+ * items give what that account drew from them.
+ */
+function withStats(
+  supplier: Supplier,
+  elements: SupplierElement[]
+): Supplier {
+  const own = elements.filter((element) => element.supplierId === supplier.id);
+
+  // Lines carry their own currency and nothing is converted, so a
+  // supplier's value is a split. `totalValue` keeps the shekel part,
+  // which is what the column sort compares.
+  const valuesByCurrency = sumByCurrency(
+    own.map((element) => ({
+      amount: element.totalPrice || 0,
+      currency: element.currency,
+    }))
+  );
+
+  return {
+    ...supplier,
+    totalElements: own.length,
+    totalValue:
+      valuesByCurrency.find((v) => v.currency === DEFAULT_CURRENCY)?.total || 0,
+    valuesByCurrency,
+    lastOrderDate:
+      own.length > 0
+        ? [...own].sort(
+            (a, b) =>
+              new Date(b.orderDate).getTime() - new Date(a.orderDate).getTime()
+          )[0].orderDate
+        : undefined,
+  };
+}
+
 export function Suppliers() {
   const [submitting, runGuarded] = useSubmitGuard();
   const navigate = useNavigate();
@@ -107,6 +150,9 @@ export function Suppliers() {
     field: "name",
     order: "asc" as "asc" | "desc",
   });
+  // One supplier commonly delivers to several accounts at once. This
+  // narrows every figure on the page to a single one of them.
+  const [accountFilter, setAccountFilter] = useState("all");
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
@@ -181,12 +227,20 @@ export function Suppliers() {
 
   useEffect(() => {
     applyFiltersAndSort();
-  }, [suppliers, searchTerm, sortBy, currentPage, itemsPerPage]);
+  }, [
+    suppliers,
+    supplierElements,
+    searchTerm,
+    accountFilter,
+    sortBy,
+    currentPage,
+    itemsPerPage,
+  ]);
 
-  // Any change to the search or the sort restarts the list from page 1
+  // Any change to the search, the filter or the sort restarts from page 1
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, sortBy]);
+  }, [searchTerm, accountFilter, sortBy]);
 
   // Runs once from the local cache (instant paint) and again with the
   // server result. Must fully replace state, never append.
@@ -251,48 +305,43 @@ export function Suppliers() {
     setSupplierElements(elementsData);
 
     // Calculate supplier statistics
-    const suppliersWithStats = suppliersData.map((supplier) => {
-      const supplierElementsList = elementsData.filter(
-        (element) => element.supplierId === supplier.id
-      );
-
-      const totalElements = supplierElementsList.length;
-      // Lines carry their own currency and nothing is converted, so a
-      // supplier's value is a split. `totalValue` keeps the shekel part,
-      // which is what the column sort compares.
-      const valuesByCurrency = sumByCurrency(
-        supplierElementsList.map((element) => ({
-          amount: element.totalPrice || 0,
-          currency: element.currency,
-        }))
-      );
-      const totalValue =
-        valuesByCurrency.find((v) => v.currency === DEFAULT_CURRENCY)?.total ||
-        0;
-
-      const lastOrderDate =
-        supplierElementsList.length > 0
-          ? supplierElementsList.sort(
-              (a, b) =>
-                new Date(b.orderDate).getTime() -
-                new Date(a.orderDate).getTime()
-            )[0].orderDate
-          : undefined;
-
-      return {
-        ...supplier,
-        totalElements,
-        totalValue,
-        valuesByCurrency,
-        lastOrderDate,
-      };
-    });
+    const suppliersWithStats = suppliersData.map((supplier) =>
+      withStats(supplier, elementsData)
+    );
 
     setSuppliers(suppliersWithStats);
   };
 
+  /** Built from every item, so narrowing never empties the list you
+   *  narrowed with. */
+  const accounts = useMemo(
+    () => accountOptions(supplierElements),
+    [supplierElements]
+  );
+
+  const selectedAccountName =
+    accountFilter === "all"
+      ? ""
+      : accounts.find((o) => o.value === accountFilter)?.label || "";
+
   const applyFiltersAndSort = () => {
-    let filtered = [...suppliers];
+    // Narrowing to one account re-totals every supplier over that
+    // account's items alone, and drops the suppliers it never used — so
+    // the cards and the summary read as "what this project drew", not
+    // as the supplier's whole history.
+    let filtered =
+      accountFilter === "all"
+        ? [...suppliers]
+        : suppliers
+            .map((supplier) =>
+              withStats(
+                supplier,
+                supplierElements.filter(
+                  (element) => accountKeyOf(element) === accountFilter
+                )
+              )
+            )
+            .filter((supplier) => supplier.totalElements > 0);
 
     // Apply search
     if (searchTerm) {
@@ -494,7 +543,15 @@ export function Suppliers() {
   };
 
   const handleViewSupplier = (supplier: Supplier) => {
-    navigate(`/suppliers/${supplier.id}`);
+    // Carry the account through, so the detail page opens already
+    // narrowed to the one being looked at.
+    navigate(
+      accountFilter === "all"
+        ? `/suppliers/${supplier.id}`
+        : `/suppliers/${supplier.id}?customer=${encodeURIComponent(
+            accountFilter
+          )}`
+    );
   };
 
   const handleSort = (field: string) => {
@@ -541,6 +598,11 @@ export function Suppliers() {
           <body>
             <div class="header">
               <h1>قائمة الموردين</h1>
+              ${
+                accountFilter === "all"
+                  ? ""
+                  : `<h2>المسحوب لحساب: ${selectedAccountName}</h2>`
+              }
               <p>تم طباعة هذا التقرير في: ${new Date().toLocaleDateString("en-GB")}</p>
             </div>
             <table>
@@ -682,6 +744,25 @@ export function Suppliers() {
         </div>
       </div>
 
+      {/* What the figures below are counting, whenever that is not
+          everything. */}
+      {accountFilter !== "all" && (
+        <div className="suppliers-scope-note">
+          <Filter size={14} aria-hidden="true" />
+          <span>
+            الأرقام أدناه تخص <strong>{selectedAccountName}</strong> فقط — ما
+            سُحب من كل مورد لهذا الحساب.
+          </span>
+          <button
+            type="button"
+            className="suppliers-scope-clear"
+            onClick={() => setAccountFilter("all")}
+          >
+            عرض الكل
+          </button>
+        </div>
+      )}
+
       {/* Summary Section */}
       <div className="suppliers-summary-section">
         <div className="suppliers-summary-cards">
@@ -737,8 +818,19 @@ export function Suppliers() {
       </div>
 
       {/* Search */}
-      <FiltersBar>
+      <FiltersBar
+        onClear={() => {
+          setSearchTerm("");
+          setAccountFilter("all");
+        }}
+      >
         <SearchField value={searchTerm} onChange={setSearchTerm} />
+        <SelectField
+          label={ACCOUNT_LABEL}
+          value={accountFilter}
+          onChange={setAccountFilter}
+          options={accounts}
+        />
         <SortControl
           value={sortBy.field}
           onChange={(field) => setSortBy((prev) => ({ ...prev, field }))}

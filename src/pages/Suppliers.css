@@ -1143,3 +1143,50 @@
   opacity: 0.85;
   margin-top: 0.15rem;
 }
+
+/* ============================================================
+   Scope note — shown only when the list is narrowed to one
+   account, because every figure on the page then means
+   something narrower than it says.
+   ============================================================ */
+.suppliers-scope-note {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.1rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--accent);
+  border-inline-start-width: 4px;
+  border-radius: var(--radius-sm);
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+.suppliers-scope-note svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.suppliers-scope-note strong {
+  color: var(--text-primary);
+}
+
+.suppliers-scope-clear {
+  margin-inline-start: auto;
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.25rem 0.7rem;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent-deep, var(--accent));
+  cursor: pointer;
+}
+
+.suppliers-scope-clear:hover {
+  background: var(--bg-primary);
+}

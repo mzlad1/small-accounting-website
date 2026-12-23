@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import React, { useState, useEffect, useMemo } from "react";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   Package,
@@ -15,6 +15,7 @@ import {
   FileText,
   ExternalLink,
   AlertTriangle,
+  Layers,
 } from "lucide-react";
 import {
   collection,
@@ -40,6 +41,17 @@ import {
   normalizeCurrency,
   sumByCurrency,
 } from "../utils/currency";
+import {
+  ACCOUNT_FORMS,
+  ACCOUNT_LABEL,
+  accountKeyOf,
+  accountOptions,
+  buildBreakdown,
+  countLabel,
+  GroupBy,
+  ITEM_FORMS,
+  ORDER_FORMS,
+} from "../utils/supplierAccounts";
 import { Pagination } from "../components/Pagination";
 import {
   FiltersBar,
@@ -86,6 +98,9 @@ interface SupplierElement {
 export function SupplierDetails() {
   const { supplierId } = useParams<{ supplierId: string }>();
   const navigate = useNavigate();
+  // The suppliers list hands the account over in the URL when it was
+  // filtered to one, so the page opens on the same question.
+  const [searchParams] = useSearchParams();
   const [supplier, setSupplier] = useState<Supplier | null>(null);
   const [elements, setElements] = useState<SupplierElement[]>([]);
   const [filteredElements, setFilteredElements] = useState<SupplierElement[]>(
@@ -98,9 +113,14 @@ export function SupplierDetails() {
   const [searchTerm, setSearchTerm] = useState("");
   const [filters, setFilters] = useState({
     type: "all",
+    customer: searchParams.get("customer") || "all",
     dateFrom: "",
     dateTo: "",
   });
+  // Which way the breakdown panel below the totals is cut. A supplier
+  // serves several accounts at once, so "how much of this came out for
+  // X" is a question the flat item list cannot answer.
+  const [groupBy, setGroupBy] = useState<GroupBy>("customer");
   const [sortBy, setSortBy] = useState({
     field: "orderDate",
     order: "desc" as "asc" | "desc",
@@ -253,6 +273,14 @@ export function SupplierDetails() {
       );
     }
 
+    // Apply account filter — one customer/project out of the several
+    // this supplier delivers to
+    if (filters.customer !== "all") {
+      filtered = filtered.filter(
+        (element) => accountKeyOf(element) === filters.customer
+      );
+    }
+
     // Apply type filter
     if (filters.type !== "all") {
       filtered = filtered.filter(
@@ -370,6 +398,35 @@ export function SupplierDetails() {
   };
 
 
+  /** Built from every item, not the filtered ones, so narrowing to one
+   *  account does not empty the list you narrowed with. */
+  const accounts = useMemo(() => accountOptions(elements), [elements]);
+
+  /**
+   * The account can also arrive in the URL, where it may name one this
+   * supplier never delivered to. Left as-is the dropdown would show
+   * "all" while the page silently showed nothing, so fall back once the
+   * items are in.
+   */
+  useEffect(() => {
+    if (elements.length === 0 || filters.customer === "all") return;
+    if (!accounts.some((option) => option.value === filters.customer)) {
+      setFilters((prev) => ({ ...prev, customer: "all" }));
+    }
+  }, [accounts, elements.length, filters.customer]);
+
+  /** The breakdown follows the filters, so picking one account and then
+   *  switching to the order cut shows that account's orders alone. */
+  const breakdown = useMemo(
+    () => buildBreakdown(filteredElements, groupBy),
+    [filteredElements, groupBy]
+  );
+
+  const selectedAccountName =
+    filters.customer === "all"
+      ? ""
+      : accounts.find((o) => o.value === filters.customer)?.label || "";
+
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString("en-GB");
   };
@@ -392,6 +449,10 @@ export function SupplierDetails() {
               th, td { border: 1px solid #d8cdbb; padding: 8px; text-align: right; }
               th { background-color: #f0eae0; font-weight: bold; }
               .summary { margin-top: 20px; padding: 15px; background-color: #faf6ee; border-radius: 8px; }
+              .scope { margin: 0 0 12px; font-size: 13px; }
+              .breakdown { margin-bottom: 24px; }
+              .breakdown h3 { margin-bottom: 8px; }
+              .breakdown tfoot td { font-weight: bold; background-color: #f0eae0; }
               @media print { body { margin: 0; } }
             </style>
           </head>
@@ -424,6 +485,67 @@ export function SupplierDetails() {
                   : ""
               }
             </div>
+            ${
+              filters.customer !== "all"
+                ? `<p class="scope"><strong>مقصور على:</strong> ${selectedAccountName}</p>`
+                : ""
+            }
+            <div class="breakdown">
+              <h3>المسحوب ${
+                groupBy === "customer" ? `حسب ${ACCOUNT_LABEL}` : "حسب الطلب"
+              }</h3>
+              <table>
+                <thead>
+                  <tr>
+                    <th>${groupBy === "customer" ? ACCOUNT_LABEL : "الطلب"}</th>
+                    ${
+                      groupBy === "order"
+                        ? `<th>${ACCOUNT_LABEL}</th><th>التاريخ</th>`
+                        : ""
+                    }
+                    <th class="num">عدد العناصر</th>
+                    <th class="num">الإجمالي</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${breakdown
+                    .map(
+                      (group) => `
+                    <tr>
+                      <td>${group.name}</td>
+                      ${
+                        groupBy === "order"
+                          ? `<td>${group.subtitle || "-"}</td><td>${
+                              group.date ? formatDate(group.date) : "-"
+                            }</td>`
+                          : ""
+                      }
+                      <td class="num">${group.count}</td>
+                      <td class="num">${group.totals
+                        .map(({ currency, total }) =>
+                          formatMoney(total, currency)
+                        )
+                        .join(" + ")}</td>
+                    </tr>
+                  `
+                    )
+                    .join("")}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="${groupBy === "order" ? 3 : 1}">الإجمالي</td>
+                    <td class="num">${filteredElements.length}</td>
+                    <td class="num">${formatTotalsByCurrency(
+                      filteredElements.map((e) => ({
+                        amount: e.totalPrice,
+                        currency: e.currency,
+                      }))
+                    )}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <h3>تفاصيل العناصر</h3>
             <table>
               <thead>
                                  <tr>
@@ -674,10 +796,21 @@ export function SupplierDetails() {
       <FiltersBar
         onClear={() => {
           setSearchTerm("");
-          setFilters({ type: "all", dateFrom: "", dateTo: "" });
+          setFilters({
+            type: "all",
+            customer: "all",
+            dateFrom: "",
+            dateTo: "",
+          });
         }}
       >
         <SearchField value={searchTerm} onChange={setSearchTerm} />
+        <SelectField
+          label={ACCOUNT_LABEL}
+          value={filters.customer}
+          onChange={(customer) => setFilters({ ...filters, customer })}
+          options={accounts}
+        />
         <SelectField
           label="النوع"
           value={filters.type}
@@ -700,6 +833,118 @@ export function SupplierDetails() {
           onChange={(dateTo) => setFilters({ ...filters, dateTo })}
         />
       </FiltersBar>
+
+      {/* Breakdown — the same filtered items, totalled per account or per
+          order. A supplier usually delivers to several accounts at once,
+          and the flat list below cannot say how much went to each. */}
+      {filteredElements.length > 0 && (
+        <section className="sd-breakdown">
+          <header className="sd-bd-head">
+            <h3 className="sd-bd-title">
+              <Layers size={15} aria-hidden="true" />
+              المسحوب {groupBy === "customer" ? `حسب ${ACCOUNT_LABEL}` : "حسب الطلب"}
+              {selectedAccountName && (
+                <span className="sd-bd-scope">({selectedAccountName})</span>
+              )}
+            </h3>
+            <div className="sd-bd-switch" role="group" aria-label="طريقة التجميع">
+              <button
+                type="button"
+                className={`sd-bd-tab ${
+                  groupBy === "customer" ? "is-on" : ""
+                }`}
+                onClick={() => setGroupBy("customer")}
+              >
+                حسب {ACCOUNT_LABEL}
+              </button>
+              <button
+                type="button"
+                className={`sd-bd-tab ${groupBy === "order" ? "is-on" : ""}`}
+                onClick={() => setGroupBy("order")}
+              >
+                حسب الطلب
+              </button>
+            </div>
+          </header>
+
+          <ul className="sd-bd-rows">
+            {breakdown.map((group) => {
+              // Clicking an account narrows the whole page to it; clicking
+              // an order opens it, which is where its items are edited.
+              const clickable =
+                groupBy === "customer"
+                  ? filters.customer !== group.key
+                  : Boolean(group.orderExists);
+              const onActivate = () => {
+                if (groupBy === "customer") {
+                  setFilters({ ...filters, customer: group.key });
+                } else if (group.orderExists) {
+                  navigate(`/orders/${group.orderId}`);
+                }
+              };
+              return (
+                <li
+                  key={group.key}
+                  className={`sd-bd-row ${clickable ? "is-clickable" : ""} ${
+                    group.orderExists === false ? "is-gone" : ""
+                  }`}
+                  onClick={clickable ? onActivate : undefined}
+                  title={
+                    clickable
+                      ? groupBy === "customer"
+                        ? "عرض عناصر هذا الحساب وحده"
+                        : "فتح الطلب"
+                      : undefined
+                  }
+                >
+                  <div className="sd-bd-who">
+                    <span className="sd-bd-name">{group.name}</span>
+                    {group.subtitle && (
+                      <span className="sd-bd-sub">
+                        {group.subtitle}
+                        {group.date ? ` · ${formatDate(group.date)}` : ""}
+                      </span>
+                    )}
+                  </div>
+                  <span className="sd-bd-dots" />
+                  <span className="sd-bd-count">
+                    {countLabel(group.count, ITEM_FORMS)}
+                  </span>
+                  <span className="sd-bd-total">
+                    {group.totals.map(({ currency, total }) => (
+                      <span className="sd-bd-money" key={currency}>
+                        {formatMoney(total, currency)}
+                      </span>
+                    ))}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+
+          <footer className="sd-bd-foot">
+            <span className="sd-bd-foot-label">
+              الإجمالي —{" "}
+              {countLabel(
+                breakdown.length,
+                groupBy === "customer" ? ACCOUNT_FORMS : ORDER_FORMS
+              )}
+            </span>
+            <span className="sd-bd-total">
+              {sumByCurrency(
+                filteredElements.map((e) => ({
+                  amount: e.totalPrice,
+                  currency: e.currency,
+                }))
+              ).map(({ currency, total }) => (
+                <span className="sd-bd-money" key={currency}>
+                  {formatMoney(total, currency)}
+                </span>
+              ))}
+            </span>
+          </footer>
+        </section>
+      )}
 
       {/* Elements Table */}
       <div className="supplier-details-table-container">

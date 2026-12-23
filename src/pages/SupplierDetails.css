@@ -840,3 +840,213 @@
   opacity: 0.85;
   margin-top: 0.15rem;
 }
+
+/* ============================================================
+   Breakdown — the filtered items totalled per account or per
+   order. Styled as a tally sheet: leader dots from the name to
+   the figure, a ruled foot, no colour beyond the accent on the
+   active cut.
+   ============================================================ */
+.sd-breakdown {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1.1rem 1.25rem 0.9rem;
+  margin-bottom: 2rem;
+}
+
+.sd-bd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+
+.sd-bd-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.sd-bd-title svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.sd-bd-scope {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-tertiary);
+}
+
+/* The two cuts, as a segmented paper tab */
+.sd-bd-switch {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm, 5px);
+  overflow: hidden;
+}
+
+.sd-bd-tab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0.38rem 0.8rem;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.15s var(--ease-out), color 0.15s var(--ease-out);
+}
+
+.sd-bd-tab + .sd-bd-tab {
+  border-inline-start: 1px solid var(--border-strong);
+}
+
+.sd-bd-tab:hover {
+  background: var(--bg-primary);
+}
+
+.sd-bd-tab.is-on {
+  background: var(--accent);
+  color: #fff;
+}
+
+.sd-bd-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sd-bd-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.5rem 0.35rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.sd-bd-row:last-child {
+  border-bottom: 0;
+}
+
+.sd-bd-row.is-clickable {
+  cursor: pointer;
+}
+
+.sd-bd-row.is-clickable:hover {
+  background: var(--bg-primary);
+}
+
+.sd-bd-who {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  max-width: 55%;
+}
+
+.sd-bd-name {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sd-bd-sub {
+  font-size: 0.72rem;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sd-bd-dots {
+  flex: 1;
+  min-width: 14px;
+  border-bottom: 2px dotted #d8cdbb;
+  transform: translateY(-4px);
+}
+
+.sd-bd-count {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+/* Several currencies stack, never add up */
+.sd-bd-total {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.05rem;
+  min-width: 7.5rem;
+  text-align: left;
+  direction: ltr;
+}
+
+.sd-bd-money {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.92rem;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sd-bd-money + .sd-bd-money {
+  font-size: 0.82rem;
+  opacity: 0.85;
+}
+
+.sd-bd-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-top: 0.4rem;
+  padding: 0.6rem 0.35rem 0.2rem;
+  border-top: 2px solid var(--border-strong);
+}
+
+.sd-bd-foot-label {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 640px) {
+  .sd-bd-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sd-bd-who {
+    max-width: 100%;
+  }
+
+  .sd-bd-dots {
+    display: none;
+  }
+
+  .sd-bd-row {
+    flex-wrap: wrap;
+  }
+}
+
+/* A group whose order was deleted. The money is real and still counts,
+   so it is shown — but marked, as it is in the table below. */
+.sd-bd-row.is-gone .sd-bd-name {
+  color: var(--danger, #b23b2e);
+  font-style: italic;
+}
